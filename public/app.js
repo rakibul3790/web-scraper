@@ -281,7 +281,7 @@ function renderVideos(d) {
     ${d.sources.map((s) => `<span class="pill ${s.found ? '' : 'off'}" title="${esc(s.note)}">${esc(s.name)}: ${s.found}</span>`).join('')}
     ${searchPills(d.searches)}
   </div>`);
-  for (const w of d.warnings || []) out.push(`<div class="status error">${esc(w)}</div>`);
+  for (const w of d.warnings || []) out.push(`<div class="status">ℹ️ ${esc(w)}</div>`);
   if (d.videos.length) {
     const ws = words(d.topic);
     out.push(`<div class="card"><div class="row-head"><h2>Videos about “${esc(d.topic)}”</h2>
@@ -326,7 +326,7 @@ function renderLinks(d) {
       ${d.linkType && d.linkType !== 'all' ? `<span class="pill warn">Only ${esc(d.linkType)}</span>` : ''}
       ${searchPills(d.searches)}
     </div>`);
-    for (const w of d.warnings || []) out.push(`<div class="status error">${esc(w)}</div>`);
+    for (const w of d.warnings || []) out.push(`<div class="status">ℹ️ ${esc(w)}</div>`);
     const bad = d.pages.filter((p) => !['ok', 'file'].includes(p.status));
     if (d.links.length) {
       out.push(`<div class="card"><div class="row-head"><h2>Links</h2>
@@ -363,7 +363,7 @@ function renderResults(d) {
     ${d.searches.map((s) => `<span class="pill" title="${esc((s.tried || []).map((t) => t.engine + ': ' + t.note).join(' · '))}">${esc(s.engine || 'no engine')}: “${esc(s.text)}”</span>`).join('')}
   </div>`);
 
-  for (const w of d.warnings || []) out.push(`<div class="status error">${esc(w)}</div>`);
+  for (const w of d.warnings || []) out.push(`<div class="status">ℹ️ ${esc(w)}</div>`);
 
   if (d.summary && d.summary.length) {
     out.push(`<div class="card"><div class="row-head"><h2>Quick answer</h2><span class="muted small">Real sentences from the pages</span></div>

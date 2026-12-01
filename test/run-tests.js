@@ -307,6 +307,15 @@ test('translation: free service answer and limits', async () => {
   assert.ok(/limit/i.test((await translateText('hello', 'en', 'bn', { fetchImpl: q.fetchImpl })).error));
 });
 
+test('videos that miss the main topic word are dropped when enough match', async () => {
+  const list = ['Sajek Valley travel 1', 'Sajek Valley travel 2', 'Sajek Valley travel 3', 'Sajek Valley travel 4', 'Kumrat Valley travel', 'Sun Valley travel guide']
+    .map((title, i) => ({ id: 'x' + i + 'abc', title, duration: 300, created_time: 1700000000 }));
+  const { fetchImpl } = fakeInternet({ 'https://api.dailymotion.com/videos': { body: JSON.stringify({ list }), type: 'application/json' } });
+  const r = await video.runVideoSearch({ query: 'Sajek Valley travel video', sources: ['dailymotion'] }, { fetchImpl, engines: [] });
+  assert.strictEqual(r.videos.length, 4);
+  assert.ok(r.videos.every((v) => v.title.startsWith('Sajek')));
+});
+
 (async () => {
   let failed = 0;
   for (const t of tests) {
