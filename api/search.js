@@ -1,8 +1,9 @@
 'use strict';
 
-// POST /api/search  — run a search and read the pages.
+// POST /api/search  — answers, videos or links.
 
-const { runScrape, toList } = require('../lib/scrape');
+const { toList } = require('../lib/scrape');
+const { runAny } = require('../lib/run');
 const { isPublicHttpUrl, checkAccess, readJsonBody, sendJson } = require('../lib/guard');
 
 module.exports = async function handler(req, res) {
@@ -13,7 +14,7 @@ module.exports = async function handler(req, res) {
   const bad = urls.filter((u) => !isPublicHttpUrl(u));
   if (bad.length) return sendJson(res, 400, { error: 'These links are not public web addresses: ' + bad.join(', ') });
   try {
-    const result = await runScrape(body);
+    const result = await runAny(body);
     if (result.error) return sendJson(res, 400, result);
     return sendJson(res, 200, result);
   } catch (e) {

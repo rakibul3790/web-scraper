@@ -1,7 +1,16 @@
 {
-  "regions": ["sin1"],
+  "regions": [
+    "sin1"
+  ],
   "functions": {
-    "api/search.js": { "maxDuration": 60 },
-    "api/inspect.js": { "maxDuration": 30 }
+    "api/search.js": {
+      "maxDuration": 60
+    },
+    "api/inspect.js": {
+      "maxDuration": 30
+    },
+    "api/translate.js": {
+      "maxDuration": 15
+    }
   }
 }

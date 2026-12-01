@@ -28,36 +28,135 @@
   <main>
     <!-- SEARCH -->
     <section id="tab-search" class="panel active">
-      <form id="searchForm" class="card form">
-        <label class="big-label" for="q">What do you want to find?</label>
-        <div class="q-row">
-          <input id="q" name="query" type="text" autocomplete="off" placeholder="e.g. Samsung Galaxy S24 Ultra price in Bangladesh" />
-          <button id="goBtn" class="primary" type="submit">Find</button>
+      <div class="hero">
+        <h1>Find anything on the web</h1>
+        <p class="muted">Answers, videos or links. Type it or say it, in Bangla or English.</p>
+      </div>
+
+      <form id="searchForm" class="search-card">
+        <div class="modes" role="radiogroup" aria-label="What to find">
+          <button type="button" class="mode active" data-mode="auto" role="radio" aria-checked="true" title="It decides from your words: say video or YouTube for videos, links for links">✦ Auto</button>
+          <button type="button" class="mode" data-mode="answers" role="radio" aria-checked="false">Answers</button>
+          <button type="button" class="mode" data-mode="videos" role="radio" aria-checked="false">Videos</button>
+          <button type="button" class="mode" data-mode="links" role="radio" aria-checked="false">Links</button>
         </div>
+
+        <div class="searchbar">
+          <svg class="sb-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+          <input id="q" name="query" type="text" autocomplete="off" aria-label="What do you want to find?" placeholder="e.g. Sajek Valley travel videos on YouTube" />
+          <button id="micBtn" class="round-btn" type="button" title="Speak (voice search)" aria-label="Voice search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+          <button id="goBtn" class="go-btn" type="submit">Find</button>
+        </div>
+
+        <div class="bar-row">
+          <div class="translate-box">
+            <button id="trBtn" type="button" class="toggle" aria-pressed="false" title="Translate what you type or say">
+              <span class="switch"></span> Auto-translate
+            </button>
+            <select id="trDir" aria-label="Translate direction">
+              <option value="bn-en">বাংলা → English</option>
+              <option value="en-bn">English → বাংলা</option>
+            </select>
+          </div>
+          <button id="advBtn" type="button" class="adv-btn" aria-expanded="false" aria-controls="advanced">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+            Advanced
+          </button>
+        </div>
+        <div id="trNote" class="tr-note hidden"></div>
+
         <div class="examples" id="examples"></div>
 
-        <details class="more" id="moreOpts">
-          <summary>More options</summary>
-          <div class="grid">
-            <label>Only these sites <small>(comma separated, optional)</small>
-              <input id="sites" type="text" placeholder="gsmarena.com, daraz.com.bd" />
-            </label>
-            <label>Must include these words <small>(optional)</small>
-              <input id="must" type="text" placeholder="price, 256GB" />
-            </label>
-            <label>Leave out pages with <small>(optional)</small>
-              <input id="exclude" type="text" placeholder="used, rumor" />
-            </label>
-            <label>How many pages to read
-              <select id="maxPages">
-                <option>3</option><option>4</option><option>5</option><option selected>6</option><option>8</option><option>10</option><option>12</option>
-              </select>
-            </label>
-            <label class="wide">Read these links directly <small>(one per line, optional — skips the search)</small>
-              <textarea id="urls" rows="2" placeholder="https://example.com/some-page"></textarea>
-            </label>
+        <div id="advanced" class="advanced" hidden>
+          <div class="adv-grid">
+            <fieldset>
+              <legend>Results</legend>
+              <label>How many results
+                <select id="count">
+                  <option value="auto" selected>Auto (about 10)</option>
+                  <option>5</option><option>8</option><option>10</option><option>15</option><option>20</option><option>30</option>
+                </select>
+              </label>
+              <label>Pages to read <small>(answers)</small>
+                <select id="maxPages">
+                  <option>3</option><option>4</option><option>5</option><option selected>6</option><option>8</option><option>10</option><option>12</option>
+                </select>
+              </label>
+            </fieldset>
+
+            <fieldset>
+              <legend>Video sources</legend>
+              <div class="checks" id="sources">
+                <label class="check"><input type="checkbox" value="youtube" checked> YouTube</label>
+                <label class="check"><input type="checkbox" value="dailymotion" checked> Dailymotion</label>
+                <label class="check"><input type="checkbox" value="commons" checked> Wikimedia Commons</label>
+                <label class="check"><input type="checkbox" value="web" checked> Other websites</label>
+              </div>
+              <p class="hint">Say “YouTube” in your search to get only YouTube.</p>
+            </fieldset>
+
+            <fieldset>
+              <legend>Video filters</legend>
+              <label>Length
+                <select id="vlength">
+                  <option value="any">Any length</option>
+                  <option value="short">Short (under 4 min)</option>
+                  <option value="medium">Medium (4–20 min)</option>
+                  <option value="long">Long (over 20 min)</option>
+                </select>
+              </label>
+              <label>Uploaded
+                <select id="since">
+                  <option value="any">Any time</option><option value="day">Today</option><option value="week">This week</option><option value="month">This month</option><option value="year">This year</option>
+                </select>
+              </label>
+              <label>Language
+                <select id="vlang"><option value="any">Any</option><option value="en">English</option><option value="bn">Bangla</option></select>
+              </label>
+            </fieldset>
+
+            <fieldset>
+              <legend>Links</legend>
+              <label>Link type
+                <select id="linkType">
+                  <option value="auto">Auto (from your words)</option><option value="all">All links</option><option value="pdf">PDF</option><option value="document">Documents</option>
+                  <option value="image">Images</option><option value="video">Videos</option><option value="audio">Audio</option><option value="download">Downloads (zip, apk…)</option><option value="page">Web pages</option>
+                </select>
+              </label>
+              <label class="check"><input id="sameSite" type="checkbox"> Only links inside the same site</label>
+            </fieldset>
+
+            <fieldset>
+              <legend>Filters</legend>
+              <label>Only these sites <small>(comma separated)</small>
+                <input id="sites" type="text" placeholder="gsmarena.com, daraz.com.bd" />
+              </label>
+              <label>Must include these words
+                <input id="must" type="text" placeholder="price, 256GB" />
+              </label>
+              <label>Leave out pages with
+                <input id="exclude" type="text" placeholder="used, rumor" />
+              </label>
+            </fieldset>
+
+            <fieldset>
+              <legend>Voice</legend>
+              <label>I speak in
+                <select id="voiceLang"><option value="bn-BD">বাংলা (Bangla)</option><option value="en-US">English</option></select>
+              </label>
+              <label class="check"><input id="voiceAuto" type="checkbox" checked> Search as soon as I stop speaking</label>
+              <p class="hint" id="voiceHint">Voice works in Chrome and Edge.</p>
+            </fieldset>
+
+            <fieldset class="wide">
+              <legend>Read these links directly</legend>
+              <textarea id="urls" rows="2" placeholder="https://example.com/some-page  (one per line, skips the search)"></textarea>
+            </fieldset>
           </div>
-        </details>
+          <div class="btn-row end"><button id="resetAdv" type="button" class="link">Reset to defaults</button></div>
+        </div>
       </form>
 
       <div id="status" class="status hidden"></div>
@@ -133,32 +232,44 @@
     <section id="tab-help" class="panel">
       <div class="card prose">
         <h2>How to tell it exactly what to find</h2>
-        <p>The scraper has no AI. It searches, reads the pages, and keeps the sentences that contain <b>your words</b>. So the words you type are everything. Write them the way the answer would be written on a page.</p>
-        <h3>1. Name the thing, then what you want about it</h3>
+        <p>The scraper has no AI. It searches, reads the pages, and keeps what contains <b>your words</b>. So the words you type are everything.</p>
+
+        <h3>Three kinds of search</h3>
         <ul>
-          <li><b>Good:</b> <code>Galaxy S24 Ultra battery capacity mAh</code></li>
-          <li><b>Weak:</b> <code>tell me about the phone</code> (no thing named, no detail named)</li>
+          <li><b>Answers:</b> facts and sentences from pages. <code>Galaxy S24 Ultra battery capacity mAh</code></li>
+          <li><b>Videos:</b> add the word <code>video</code> or <code>ভিডিও</code>. <code>Sajek Valley travel video</code> brings videos from several sites.</li>
+          <li><b>Only YouTube:</b> say <code>YouTube</code> or <code>ইউটিউব</code>. <code>how to draw a cat YouTube</code></li>
+          <li><b>Links:</b> say <code>links</code> or <code>লিংক</code>, or pick Links. Paste a page in Advanced → <i>Read these links</i> to list every link on it, e.g. <code>pdf links</code>.</li>
         </ul>
-        <h3>2. Use the words the answer contains</h3>
+        <p>Auto picks the kind from your words. You can also pick it yourself above the search box.</p>
+
+        <h3>Speak or translate</h3>
         <ul>
-          <li>Want a price? Add <code>price</code> and the currency: <code>iPhone 16 price BDT</code></li>
-          <li>Want a date? Add <code>date</code>, <code>released</code> or <code>deadline</code>.</li>
-          <li>Want steps? Add <code>how to</code> or <code>steps</code>.</li>
+          <li>Press the <b>microphone</b> and speak. Pick Bangla or English in Advanced → Voice.</li>
+          <li>Turn on <b>Auto-translate</b> and pick the direction. What you type or say is translated before the search. Searching in English usually finds more.</li>
         </ul>
-        <h3>3. Use the extra boxes when results drift</h3>
+
+        <h3>Name the thing, then what you want about it</h3>
         <ul>
-          <li><b>Only these sites</b> — keeps it to sites you trust, e.g. <code>gsmarena.com</code>.</li>
-          <li><b>Must include</b> — a page without these words is dropped, e.g. <code>256GB</code>.</li>
-          <li><b>Leave out</b> — drops pages with words you don't want, e.g. <code>used</code>.</li>
-          <li><b>Read these links</b> — when you already know the page, paste it and skip the search.</li>
+          <li><b>Good:</b> <code>iPhone 16 price BDT</code></li>
+          <li><b>Weak:</b> <code>tell me about the phone</code></li>
         </ul>
-        <h3>4. For sites you use again and again, add a rule</h3>
-        <p>Open <b>Site rules</b>, paste one page from that site, click the parts you want (title, price, date...), and save. From then on, every result from that site shows those exact parts in a table you can download.</p>
+
+        <h3>Advanced options</h3>
+        <ul>
+          <li><b>How many results</b>: Auto gives about 10. Pick a number to get exactly that many when there are enough.</li>
+          <li><b>Video sources, length, upload date, language</b>: narrow down videos.</li>
+          <li><b>Only these sites, Must include, Leave out</b>: keep results on track.</li>
+        </ul>
+
+        <h3>For sites you use again and again, add a rule</h3>
+        <p>Open <b>Site rules</b>, paste one page from that site, click the parts you want (title, price, date...), and save.</p>
+
         <h3>Good to know</h3>
         <ul>
-          <li>It skips pages a site asks bots not to read (robots.txt), and tells you when a site blocks it.</li>
-          <li>Some sites only show content with JavaScript; those may come back empty.</li>
-          <li>The summary is made only of real sentences from the pages, with a link to each one. Nothing is invented.</li>
+          <li>It skips pages a site asks bots not to read (robots.txt). YouTube's own search page is one of them, so YouTube videos are found through the search engines.</li>
+          <li>Big search engines often block cloud servers. On your own computer (<code>npm start</code>) searches find much more.</li>
+          <li>It never downloads videos. It only finds them and gives you the links.</li>
         </ul>
       </div>
     </section>

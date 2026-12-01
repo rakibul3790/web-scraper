@@ -17,6 +17,17 @@ No AI and no paid API. It is plain code: a free web search, a page reader, and k
 - **Polite** — it respects robots.txt, reads a limited number of pages, and tells you when a site blocks it.
 - Works for English and Bangla text. Light and dark theme. Works on phone and computer.
 
+## Videos, links, voice and translation
+
+- **Videos:** ask for a video ("Sajek Valley travel video"). It looks on Dailymotion, Wikimedia Commons, YouTube and in ordinary web pages (embedded YouTube, Vimeo and Dailymotion players), and mixes the sources so you get links from more than one place.
+- **YouTube only:** put "YouTube" (or "ইউটিউব") in the request and you get YouTube videos only.
+- **Links:** ask for links ("pdf links for class 10 math"), or open Advanced and paste a page under "Read these links". It lists every link on the pages, sorted into PDF, document, image, video, audio, download and page, with a filter for each type.
+- **Advanced:** hidden until you press it. How many results (Auto gives about 10, at least 4–5 when it can), which video sources, video length, upload date, language, link type, sites, must-include / leave-out words and voice settings. Your choices are remembered in the browser.
+- **Voice:** press the microphone (Chrome or Edge). Pick Bangla or English in Advanced. It can search as soon as you stop speaking.
+- **Auto-translate:** switch it on and pick Bangla → English or English → Bangla. What you type or say is translated before the search. Chrome translates on your own device for free; other browsers use the free MyMemory service (about 5,000 characters a day).
+
+**On Vercel vs your computer:** big search engines usually block cloud servers, so on Vercel YouTube results can come back empty while Dailymotion and Wikimedia Commons still work. On your own computer (`npm start`) YouTube usually works too. For YouTube on Vercel, add a free `YOUTUBE_API_KEY` (Google Cloud → YouTube Data API v3) in the Vercel project's environment variables; it is optional.
+
 ## How to ask so it finds the right thing
 
 The scraper keeps the sentences that contain **your words**, so write the words the answer itself would contain.

@@ -196,6 +196,117 @@ test('no query and no links gives a clear message', async () => {
   assert.ok(d.error);
 });
 
+// ---------- videos, links, translate ----------
+const video = require('../lib/video');
+const links = require('../lib/links');
+const { runAny } = require('../lib/run');
+const { translateText } = require('../lib/translate');
+
+test('understands video, YouTube and link requests (English and Bangla)', () => {
+  let i = video.detectIntent('Sajek Valley travel videos on YouTube');
+  assert.strictEqual(i.mode, 'videos'); assert.strictEqual(i.youtubeOnly, true); assert.ok(/sajek valley/i.test(i.topic));
+  i = video.detectIntent('how to make tea video');
+  assert.strictEqual(i.mode, 'videos'); assert.strictEqual(i.youtubeOnly, false);
+  i = video.detectIntent('ইউটিউব থেকে সাজেক ভ্যালির ভিডিও দাও');
+  assert.strictEqual(i.mode, 'videos'); assert.strictEqual(i.youtubeOnly, true); assert.ok(i.topic.includes('সাজেক'));
+  assert.strictEqual(video.detectIntent('pdf links for class 10 math').mode, 'links');
+  assert.strictEqual(video.detectIntent('Samsung S24 price').mode, 'answers');
+});
+
+test('recognises video links from YouTube, Vimeo and Dailymotion', () => {
+  assert.strictEqual(video.videoIdOf('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5').id, 'yt:dQw4w9WgXcQ');
+  assert.strictEqual(video.videoIdOf('https://youtu.be/dQw4w9WgXcQ').id, 'yt:dQw4w9WgXcQ');
+  assert.strictEqual(video.videoIdOf('https://www.youtube.com/shorts/dQw4w9WgXcQ').id, 'yt:dQw4w9WgXcQ');
+  assert.strictEqual(video.videoIdOf('https://vimeo.com/123456789').id, 'vimeo:123456789');
+  assert.strictEqual(video.videoIdOf('https://www.dailymotion.com/video/x8abcd1').id, 'dm:x8abcd1');
+  assert.strictEqual(video.videoIdOf('https://example.com/page'), null);
+});
+
+test('finds videos inside a web page', () => {
+  const html = `<html><head><title>Sajek trip</title><meta property="og:video" content="https://www.youtube.com/embed/aaaaaaaaaaa"></head><body>
+    <iframe src="https://player.vimeo.com/video/987654"></iframe>
+    <a href="https://www.dailymotion.com/video/x7zzzz9">Sajek drone</a>
+    <script type="application/ld+json">{"@type":"VideoObject","name":"Sajek valley sunrise","embedUrl":"https://www.youtube.com/embed/bbbbbbbbbbb","duration":"PT4M10S"}</script>
+  </body></html>`;
+  const ids = video.extractVideos(html, 'https://blog.test/sajek').map((v) => v.id);
+  for (const id of ['yt:aaaaaaaaaaa', 'yt:bbbbbbbbbbb', 'vimeo:987654', 'dm:x7zzzz9']) assert.ok(ids.includes(id), id + ' missing: ' + ids);
+  assert.strictEqual(video.isoDuration('PT1H2M3S'), 3723);
+});
+
+test('reads a YouTube watch page', () => {
+  const html = `<html><head><meta property="og:title" content="Sajek Valley 4K"><meta itemprop="uploadDate" content="2024-03-01"></head>
+    <body><span itemprop="author"><link itemprop="name" content="Travel BD"></span><script>var x={"lengthSeconds":"615","viewCount":"12345"}</script></body></html>`;
+  const v = video.parseYouTubeWatch(html, 'ccccccccccc');
+  assert.strictEqual(v.title, 'Sajek Valley 4K'); assert.strictEqual(v.channel, 'Travel BD');
+  assert.strictEqual(v.duration, 615); assert.strictEqual(v.views, 12345);
+  assert.ok(v.thumbnail.includes('ccccccccccc'));
+});
+
+test('video search mixes several sources and applies filters', async () => {
+  const dmBody = JSON.stringify({ list: [
+    { id: 'x1aaaa', title: 'Sajek Valley tour', 'owner.screenname': 'dm1', duration: 300, created_time: 1700000000, views_total: 50, thumbnail_360_url: 'https://s1.dmcdn.net/a.jpg' },
+    { id: 'x2bbbb', title: 'Sajek Valley clouds', 'owner.screenname': 'dm2', duration: 4000, created_time: 1700000000 },
+    { id: 'x3cccc', title: 'Sajek Valley road', 'owner.screenname': 'dm3', duration: 500, created_time: 1700000000 }
+  ] });
+  const cmBody = JSON.stringify({ query: { pages: {
+    1: { pageid: 11, index: 1, title: 'File:Sajek_Valley_morning.webm', imageinfo: [{ mediatype: 'VIDEO', descriptionurl: 'https://commons.wikimedia.org/wiki/File:Sajek_Valley_morning.webm', duration: 400, thumburl: 'https://upload.wikimedia.org/t.jpg' }] },
+    2: { pageid: 12, index: 2, title: 'File:Sajek_Valley_hills.webm', imageinfo: [{ mediatype: 'VIDEO', descriptionurl: 'https://commons.wikimedia.org/wiki/File:Sajek_Valley_hills.webm', duration: 600 }] }
+  } } });
+  const { fetchImpl } = fakeInternet({
+    'https://api.dailymotion.com/videos': { body: dmBody, type: 'application/json' },
+    'https://commons.wikimedia.org/w/api.php': { body: cmBody, type: 'application/json' }
+  });
+  const r = await video.runVideoSearch({ query: 'Sajek Valley video', sources: ['dailymotion', 'commons'], length: 'medium' }, { fetchImpl, engines: [] });
+  assert.strictEqual(r.mode, 'videos');
+  const srcs = r.videos.map((v) => v.source);
+  assert.ok(srcs.includes('Dailymotion') && srcs.includes('Wikimedia Commons'), srcs.join());
+  assert.strictEqual(srcs[0] === srcs[1], false, 'sources should take turns');
+  assert.ok(!r.videos.some((v) => v.duration === 4000), 'long video should be filtered out');
+  assert.strictEqual(r.videos.length, 4);
+});
+
+test('YouTube in the request means YouTube only', async () => {
+  const { fetchImpl, calls } = fakeInternet();
+  const r = await video.runVideoSearch({ query: 'cat drawing YouTube' }, { fetchImpl, engines: [] });
+  assert.strictEqual(r.youtubeOnly, true);
+  assert.deepStrictEqual(r.sources.map((s) => s.name), ['YouTube']);
+  assert.ok(!calls.some((u) => u.includes('dailymotion') || u.includes('commons')));
+});
+
+test('link mode: reads a page and sorts its links by type', async () => {
+  const html = `<html><body><a href="/files/book.pdf">Math book PDF</a><a href="https://x.test/a.docx">Notes</a>
+    <a href="/pic.jpg">Photo</a><a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ">Video</a><a href="/about">About us</a><a href="#top">Top</a></body></html>`;
+  const { fetchImpl } = fakeInternet({ 'https://school.test/page': { body: html } });
+  const r = await links.runLinkSearch({ query: '', urls: ['https://school.test/page'] }, { fetchImpl, engines: [] });
+  assert.strictEqual(r.mode, 'links');
+  const byUrl = Object.fromEntries(r.links.map((l) => [l.url, l.type]));
+  assert.strictEqual(byUrl['https://school.test/files/book.pdf'], 'pdf');
+  assert.strictEqual(byUrl['https://x.test/a.docx'], 'document');
+  assert.strictEqual(byUrl['https://school.test/pic.jpg'], 'image');
+  assert.strictEqual(byUrl['https://www.youtube.com/watch?v=dQw4w9WgXcQ'], 'video');
+  const pdfOnly = await links.runLinkSearch({ query: 'pdf', urls: ['https://school.test/page'] }, { fetchImpl, engines: [] });
+  assert.ok(pdfOnly.links.length >= 1 && pdfOnly.links.every((l) => l.type === 'pdf'));
+});
+
+test('auto mode sends each request to the right search', async () => {
+  const { fetchImpl } = fakeInternet({ 'https://school.test/page': { body: '<a href="/x.pdf">x</a>' } });
+  const v = await runAny({ query: 'cat drawing video', sources: ['dailymotion'] }, { fetchImpl, engines: [] });
+  assert.strictEqual(v.mode, 'videos');
+  const l = await runAny({ query: 'pdf links', urls: ['https://school.test/page'] }, { fetchImpl, engines: [] });
+  assert.strictEqual(l.mode, 'links');
+  const forced = await runAny({ mode: 'links', query: 'anything', urls: ['https://school.test/page'] }, { fetchImpl, engines: [] });
+  assert.strictEqual(forced.mode, 'links');
+});
+
+test('translation: free service answer and limits', async () => {
+  const { fetchImpl } = fakeInternet({ 'https://api.mymemory.translated.net/get': { body: JSON.stringify({ responseStatus: 200, responseData: { translatedText: 'Sajek Valley video' } }), type: 'application/json' } });
+  const ok = await translateText('সাজেক ভ্যালির ভিডিও', 'bn', 'en', { fetchImpl });
+  assert.strictEqual(ok.text, 'Sajek Valley video');
+  assert.ok((await translateText('hi', 'en', 'fr', { fetchImpl })).error);
+  const q = fakeInternet({ 'https://api.mymemory.translated.net/get': { body: JSON.stringify({ responseStatus: 429, responseData: { translatedText: 'MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS' } }), type: 'application/json' } });
+  assert.ok(/limit/i.test((await translateText('hello', 'en', 'bn', { fetchImpl: q.fetchImpl })).error));
+});
+
 (async () => {
   let failed = 0;
   for (const t of tests) {
