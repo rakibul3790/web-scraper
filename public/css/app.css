@@ -264,7 +264,7 @@ dialog.modal::backdrop { background: rgba(0,0,0,.35); animation: fadeIn .2s both
 dialog.modal p { line-height: 1.5; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 #toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 100; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
-.toast { padding: 9px 16px; border-radius: 10px; background: var(--ink); color: var(--ink-text); font-size: .9em; box-shadow: var(--shadow-lg); opacity: 0; transform: translateY(8px); transition: opacity .2s var(--ease), transform .2s var(--ease); max-width: calc(100vw - 32px); }
+.toast { padding: 9px 16px; border-radius: 10px; background: var(--ink); color: var(--ink-text); font-size: .9em; box-shadow: 0 1px 2px rgba(0,0,0,.18), 0 4px 12px rgba(0,0,0,.10); opacity: 0; transform: translateY(8px); transition: opacity .2s var(--ease), transform .2s var(--ease); max-width: calc(100vw - 32px); }
 .toast.in { opacity: 1; transform: none; }
 .toast.err { background: var(--danger); color: #fff; }
 

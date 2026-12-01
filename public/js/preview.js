@@ -22,12 +22,13 @@ function ensure() {
       <div class="seg sheet-tabs" role="tablist"><button data-tab="preview">${icon('globe')}<span>Preview</span></button><button data-tab="tables">${icon('database')}<span>Tables</span><span id="pvCount"></span></button></div>
       <div class="sheet-body" id="pvBody"></div>
       <footer class="sheet-foot">
-        <button class="btn ghost sm" id="pvSave">${icon('star')}<span>Save</span></button>
-        <button class="btn ghost sm" id="pvWatch">${icon('clock')}<span>Watch</span></button>
-        <button class="btn ghost sm" id="pvCopy">${icon('copy')}<span>Copy link</span></button>
+        <button class="btn ghost sm" id="pvSave" title="Save" aria-label="Save">${icon('star')}<span>Save</span></button>
+        <button class="btn ghost sm" id="pvWatch" title="Watch this page" aria-label="Watch this page">${icon('clock')}<span>Watch</span></button>
+        <button class="btn ghost sm" id="pvCopy" title="Copy link" aria-label="Copy link">${icon('copy')}<span>Copy link</span></button>
         <a class="btn primary sm" id="pvOpen" target="_blank" rel="noopener noreferrer">${icon('external')}<span>Open site</span></a>
       </footer>
     </aside>`;
+  sheet.inert = true;
   document.body.appendChild(sheet);
   $$('[data-close]', sheet).forEach((el) => (el.onclick = closePreview));
   $$('[data-tab]', sheet).forEach((b) => (b.onclick = () => show(b.dataset.tab)));
@@ -65,6 +66,7 @@ export function openPreview(url, tab = 'preview') {
   $('#pvOpen', sheet).href = safeHref(url);
   $('#pvCount', sheet).textContent = '';
   drawSave();
+  sheet.inert = false;
   document.documentElement.classList.add('sheet-on');
   requestAnimationFrame(() => sheet.classList.add('open'));
   show(tab);
@@ -74,6 +76,7 @@ export function closePreview() {
   if (!sheet) return;
   if (ctrl) ctrl.abort();
   sheet.classList.remove('open');
+  sheet.inert = true;
   document.documentElement.classList.remove('sheet-on');
 }
 
@@ -92,11 +95,12 @@ async function show(tab) {
   ctrl = new AbortController();
   const url = current.url;
   try {
-    const d = await api('/api/page', { url, action: key }, ctrl.signal);
+    // One read of the page fills both tabs, so a busy site is asked only once.
+    const d = await api('/api/page', { url, action: 'both' }, ctrl.signal);
     if (current.url !== url) return;
-    current[key] = d;
-    if (key === 'preview' && !d.error && d.tableCount) $('#pvCount', sheet).textContent = d.tableCount;
-    if (key === 'tables' && !d.error) $('#pvCount', sheet).textContent = d.tables.length;
+    current.preview = d;
+    current.tables = d.error ? d : { url: d.url, tables: d.tables || [] };
+    if (!d.error) $('#pvCount', sheet).textContent = (d.tables || []).length || '';
     if (current.tab === tab) draw();
   } catch (err) {
     if (err.name === 'AbortError') return;
@@ -116,7 +120,7 @@ function draw() {
     ${p.price || p.published ? `<div class="pv-facts">${p.price ? `<span>${icon('tag')}${esc(p.price)}</span>` : ''}${p.published ? `<span>${icon('clock')}${esc(String(p.published).slice(0, 10))}</span>` : ''}</div>` : ''}
     ${(p.headings || []).length ? `<div class="pv-heads">${p.headings.slice(0, 6).map((h) => `<span>${esc(h)}</span>`).join('')}</div>` : ''}
     ${(p.paragraphs || []).map((x, i) => `<p class="pv-p" style="--i:${i}">${esc(x)}</p>`).join('') || '<p class="muted">No readable text on this page.</p>'}
-    ${p.tableCount ? `<button class="chip-btn pv-tables" data-go-tables>${icon('database')}${p.tableCount} table${p.tableCount === 1 ? '' : 's'} on this page</button>` : ''}`;
+    ${(p.tables || []).length ? `<button class="chip-btn pv-tables" data-go-tables>${icon('database')}${p.tables.length} table${p.tables.length === 1 ? '' : 's'} on this page</button>` : ''}`;
   const g = $('[data-go-tables]', body);
   if (g) g.onclick = () => show('tables');
 }
