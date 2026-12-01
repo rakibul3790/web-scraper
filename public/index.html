@@ -19,10 +19,16 @@
         r.dataset.theme = dark ? 'dark' : 'light';
         r.dataset.font = s.fontSize || 'm';
         r.dataset.density = s.density || 'comfortable';
+        r.dataset.accent = s.accent || 'blue';
         if (s.animations === false) r.classList.add('no-motion');
       } catch (e) {}
     })();
   </script>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icons/apple-180.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Scraper" />
   <link rel="stylesheet" href="/css/app.css" />
 </head>
 <body>
@@ -32,7 +38,7 @@
     <div class="body">
       <header class="topbar">
         <button class="icon-btn" id="openSide" aria-label="Open side bar"></button>
-        <a class="top-brand" href="#/">Web Scraper</a>
+        <a class="top-brand" id="topTitle" href="#/">Web Scraper</a>
         <button class="icon-btn" id="topNew" aria-label="New chat"></button>
       </header>
       <main id="main" class="main" tabindex="-1"></main>

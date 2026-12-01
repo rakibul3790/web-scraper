@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { voiceSupported } from './voice.js';
 
 export const SECTIONS = [
+  ['profile', 'Profile', 'user'],
   ['general', 'General', 'settings'],
   ['search', 'Search', 'search'],
   ['voice', 'Voice & translate', 'mic'],
@@ -14,6 +15,65 @@ export const SECTIONS = [
   ['access', 'Access key', 'key'],
   ['about', 'About', 'info']
 ];
+
+const ACCENTS = [['blue', 'Blue'], ['violet', 'Violet'], ['green', 'Green'], ['orange', 'Orange'], ['rose', 'Rose'], ['ink', 'Black and white']];
+
+export function avatarBig() {
+  const a = settings.get('avatar');
+  const n = (settings.get('name') || '').trim();
+  if (a) return `<img src="${esc(a)}" alt="">`;
+  return n ? `<span>${esc([...n][0].toUpperCase())}</span>` : icon('user');
+}
+function exportAll() {
+  const out = { app: 'web-scraper', version: 2, exported: new Date().toISOString(), data: {} };
+  store.keys().forEach((k) => { if (k !== 'accessKey') out.data[k] = store.get(k); });
+  saveFile('web-scraper-backup.json', JSON.stringify(out, null, 2), 'application/json');
+}
+function resizeImage(file, size = 160) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      const k = Math.max(size / img.width, size / img.height);
+      const w = img.width * k, h = img.height * k;
+      c.getContext('2d').drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+      URL.revokeObjectURL(img.src);
+      resolve(c.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => reject(new Error('That file is not a picture.'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+function wireProfile() {
+  $('#pfFile').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try { settings.set('avatar', await resizeImage(f)); toast('Picture saved'); mountSettings($('#main'), 'profile'); }
+    catch (err) { toast(err.message, 'err'); }
+  };
+  const rm = $('#pfRemove');
+  if (rm) rm.onclick = () => { settings.set('avatar', ''); mountSettings($('#main'), 'profile'); };
+  $('#pfExport').onclick = exportAll;
+  const ins = $('#pfInstall');
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (standalone) { ins.disabled = true; ins.innerHTML = `${icon('check')}<span>Installed</span>`; }
+  ins.onclick = async () => {
+    const p = window.__installPrompt;
+    if (p) { p.prompt(); const r = await p.userChoice; if (r.outcome === 'accepted') { toast('Installed'); window.__installPrompt = null; } return; }
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    toast(ios ? 'On iPhone: tap Share, then “Add to Home Screen”.' : 'In Chrome: open the ⋮ menu and tap “Install app” or “Add to Home screen”.');
+  };
+  $$('[data-seg="prefLang"] button').forEach((b) => b.addEventListener('click', () => {
+    const bn = b.dataset.v === 'bn';
+    settings.set('voiceLang', bn ? 'bn-BD' : 'en-US');
+    settings.set('lang', bn ? 'bn' : 'en');
+    settings.set('trDir', bn ? 'bn-en' : 'en-bn');
+    toast(bn ? 'Voice and videos set to Bangla' : 'Voice and videos set to English');
+  }));
+  const nm = $('#myName');
+  nm.addEventListener('input', () => { $('#pfName').textContent = nm.value.trim() || 'Add your name'; if (!settings.get('avatar')) $('#pfPic').innerHTML = nm.value.trim() ? `<span>${esc([...nm.value.trim()][0].toUpperCase())}</span>` : icon('user'); });
+}
 
 // ---------- small builders ----------
 function row(label, desc, control, id = '') {
@@ -33,7 +93,23 @@ function segmented(key, label, options, desc) {
 
 // ---------- sections ----------
 const VIEW = {
+  profile: () => `<div class="profile-card card">
+      <div class="pf-pic" id="pfPic">${avatarBig()}</div>
+      <div class="pf-info"><b id="pfName">${esc(settings.get('name') || 'Add your name')}</b><small class="muted">Everything here stays in this browser. Nothing goes to a database.</small>
+        <div class="btn-row"><label class="btn sm">${icon('upload')}<span>Choose picture</span><input type="file" id="pfFile" accept="image/*" hidden></label>${settings.get('avatar') ? `<button class="btn ghost sm" id="pfRemove">${icon('trash')}<span>Remove</span></button>` : ''}</div></div>
+    </div>
+    <div class="set-group">
+      ${row('Your name', 'Used to greet you on the home page and on your profile.', `<input class="input" id="myName" maxlength="40" placeholder="Your name" value="${esc(settings.get('name') || '')}" autocomplete="given-name">`)}
+      ${segmented('prefLang', 'Preferred language', [['bn', 'বাংলা'], ['en', 'English']], 'Sets the voice language, the video language and the translate direction for you. The app’s own words stay in English.')}
+    </div>
+    <div class="set-group">
+      ${row('Install on this device', 'Open it like an app from your home screen, full screen.', `<button class="btn" id="pfInstall">${icon('download')}<span>Install app</span></button>`)}
+      ${row('Export all my data', 'Profile, settings, memory, taught rules, saved results, watches and chats in one file.', `<button class="btn ghost" id="pfExport">${icon('download')}<span>Export</span></button>`)}
+    </div>`,
   general: () => `<div class="set-group">
+      ${row('Colour', 'The colour for buttons, highlights and the logo.', `<div class="swatches" data-seg="accent" role="radiogroup" aria-label="Colour">${ACCENTS.map(([k, t]) => `<button type="button" data-v="${k}" class="sw sw-${k} ${settings.get('accent') === k ? 'on' : ''}" title="${t}" aria-label="${t}">${icon('check')}</button>`).join('')}</div>`)}
+    </div>
+    <div class="set-group">
       ${segmented('theme', 'Theme', [['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['system', 'System', 'monitor']])}
       ${segmented('fontSize', 'Text size', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}
       ${segmented('density', 'Spacing', [['compact', 'Compact'], ['comfortable', 'Comfortable']])}
@@ -42,6 +118,7 @@ const VIEW = {
     <div class="set-group">
       ${toggle('sendOnEnter', 'Enter sends', 'Shift + Enter makes a new line. When off, only the send button searches.')}
       ${toggle('showSources', 'Show the sources list', 'Cards for each page read, under answers.')}
+      ${toggle('previewLinks', 'Preview links inside the app', 'Tapping a link in an answer shows the page here first. Ctrl or ⌘ + click still opens the site.')}
     </div>`,
   search: () => `<div class="set-group">
       ${select('mode', 'Start in this mode', [['auto', 'Auto'], ['answers', 'Answers'], ['videos', 'Videos'], ['links', 'Links']], 'Auto picks from your words: “video” gives videos, “pdf links” gives links.')}
@@ -112,7 +189,7 @@ const VIEW = {
       ${row('Chats saved', '', `<span class="muted" id="chatCount"></span>`)}
     </div>
     <div class="set-group">
-      ${row('Export everything', 'Settings, memory, taught rules, site rules and chats in one file.', `<button class="btn ghost" id="exportAll">${icon('download')}<span>Export</span></button>`)}
+      ${row('Export everything', 'Settings, memory, taught rules, site rules, saved results, watches and chats in one file.', `<button class="btn ghost" id="exportAll">${icon('download')}<span>Export</span></button>`)}
       ${row('Import', 'Load a file you exported before. It replaces what is here.', `<label class="btn ghost">${icon('upload')}<span>Import</span><input type="file" id="importAll" accept="application/json" hidden></label>`)}
     </div>
     <div class="set-group danger-zone">
@@ -137,7 +214,7 @@ const VIEW = {
 };
 
 export function mountSettings(main, section) {
-  if (!VIEW[section]) section = 'general';
+  if (!VIEW[section]) section = 'profile';
   main.innerHTML = `<div class="page settings">
     <header class="page-head"><div><h1>Settings</h1><p>Saved in this browser right away.</p></div></header>
     <div class="set-layout">
@@ -146,7 +223,11 @@ export function mountSettings(main, section) {
     </div>
   </div>`;
   wireCommon($('#setBody'));
-  const after = { sources: wireSources, memory: wireMemory, rules: wireRules, data: wireData, access: wireAccess }[section];
+  const on = $('.set-nav a.on');
+  if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+  const nm = $('#myName');
+  if (nm) { let t; nm.oninput = () => { clearTimeout(t); t = setTimeout(() => settings.set('name', nm.value.trim()), 300); }; nm.onchange = () => { settings.set('name', nm.value.trim()); toast('Saved'); }; }
+  const after = { profile: wireProfile, sources: wireSources, memory: wireMemory, rules: wireRules, data: wireData, access: wireAccess }[section];
   if (after) after();
 }
 
@@ -395,11 +476,7 @@ function wireRules() {
 function wireData() {
   const count = () => { $('#chatCount').textContent = chats.list().length + ' chats'; };
   count();
-  $('#exportAll').onclick = () => {
-    const out = { app: 'web-scraper', version: 2, exported: new Date().toISOString(), data: {} };
-    store.keys().forEach((k) => { if (k !== 'accessKey') out.data[k] = store.get(k); });
-    saveFile('web-scraper-backup.json', JSON.stringify(out, null, 2), 'application/json');
-  };
+  $('#exportAll').onclick = exportAll;
   $('#importAll').onchange = async (e) => {
     const f = e.target.files[0];
     if (!f) return;
@@ -408,7 +485,7 @@ function wireData() {
       if (!j || j.app !== 'web-scraper' || typeof j.data !== 'object') throw new Error('bad');
       if (!(await confirmBox('Replace what is in this browser with the file?', 'Replace'))) return;
       Object.entries(j.data).forEach(([k, v]) => { if (k !== 'accessKey') store.set(k, v); });
-      ['settings', 'memory', 'teach', 'chats'].forEach((ev) => window.dispatchEvent(new Event(ev)));
+      ['settings', 'memory', 'teach', 'chats', 'saved', 'watches'].forEach((ev) => window.dispatchEvent(new Event(ev)));
       applyLook();
       toast('Imported');
       count();

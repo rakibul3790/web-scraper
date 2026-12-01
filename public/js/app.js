@@ -1,9 +1,11 @@
 // App shell: side bar, router, keyboard shortcuts.
-import { $, $$, esc, settings, applyLook, chats, timeAgo, toast, confirmBox, promptBox } from './core.js';
+import { $, $$, esc, settings, applyLook, chats, watches, timeAgo, toast, confirmBox, promptBox } from './core.js';
 import { icon } from './icons.js';
 import { mountChat, stopChat } from './chat.js';
 import { mountTeach } from './teach.js';
 import { mountSettings, prefillSiteRule } from './settings.js';
+import { mountSaved, mountWatch, checkWatches } from './library.js';
+import { openPreview, closePreview } from './preview.js';
 
 const main = $('#main');
 const isMobile = () => matchMedia('(max-width: 860px)').matches;
@@ -16,19 +18,18 @@ function shell() {
     </div>
     <nav class="side-nav">
       <a href="#/" class="nav-item" id="newChat">${icon('newChat')}<span>New chat</span><kbd>Ctrl K</kbd></a>
+      <a href="#/saved" class="nav-item" data-route="saved">${icon('star')}<span>Saved</span></a>
+      <a href="#/watch" class="nav-item" data-route="watch">${icon('clock')}<span>Watch</span><b class="count hidden" id="watchCount"></b></a>
+      <a href="#/teach" class="nav-item" data-route="teach">${icon('graduation')}<span>Teach</span></a>
       <div class="side-search">${icon('search')}<input id="chatFilter" placeholder="Search chats" aria-label="Search chats"></div>
     </nav>
-    <div class="side-label"><span>Recent</span></div>
     <div class="chat-list" id="chatList"></div>
     <div class="side-bottom">
-      <a href="#/teach" class="nav-item" data-route="teach">${icon('graduation')}<span>Teach</span></a>
-      <a href="#/settings/memory" class="nav-item" data-route="memory">${icon('brain')}<span>Memory</span></a>
-      <a href="#/settings/general" class="nav-item" data-route="settings">${icon('settings')}<span>Settings</span></a>
-      <button class="nav-item" id="themeBtn">${themeIcon()}<span id="themeLabel">${themeLabel()}</span></button>
+      <button class="profile" id="profileBtn" aria-haspopup="menu" aria-expanded="false">${avatarHtml()}<span class="profile-text"><b id="profileName">${esc(displayName())}</b><small>Settings and more</small></span>${icon('chevronsUpDown', 'profile-chev')}</button>
     </div>`;
   $('#collapse').onclick = () => toggleSide();
   $('#chatFilter').oninput = drawChats;
-  $('#themeBtn').onclick = cycleTheme;
+  $('#profileBtn').onclick = (e) => { e.stopPropagation(); if (openMenu && openMenu.dataset.kind === 'profile') closeMenu(); else showProfileMenu(e.currentTarget); };
   $('#newChat').onclick = (e) => { e.preventDefault(); newChat(); };
   $('#openSide').innerHTML = icon('menu');
   $('#openSide').onclick = () => toggleSide(true);
@@ -37,14 +38,57 @@ function shell() {
   $('#topNew').onclick = newChat;
 }
 
-const THEMES = ['light', 'dark', 'system'];
-function themeIcon() { return icon({ light: 'sun', dark: 'moon', system: 'monitor' }[settings.get('theme')] || 'monitor'); }
-function themeLabel() { return { light: 'Light theme', dark: 'Dark theme', system: 'System theme' }[settings.get('theme')] || 'System theme'; }
-function cycleTheme() {
-  const t = THEMES[(THEMES.indexOf(settings.get('theme')) + 1) % 3];
-  settings.set('theme', t);
-  applyLook();
-  $('#themeBtn').innerHTML = themeIcon() + `<span id="themeLabel">${themeLabel()}</span>`;
+function displayName() { return (settings.get('name') || '').trim() || 'Your profile'; }
+function avatarHtml() {
+  const n = (settings.get('name') || '').trim();
+  const a = settings.get('avatar');
+  return `<span class="avatar-me" aria-hidden="true">${a ? `<img src="${esc(a)}" alt="">` : n ? esc([...n][0].toUpperCase()) : icon('user')}</span>`;
+}
+function drawWatchCount() {
+  const n = watches.changedCount();
+  const el = $('#watchCount');
+  if (!el) return;
+  el.textContent = n;
+  el.classList.toggle('hidden', !n);
+}
+function drawProfile() {
+  const b = $('#profileBtn');
+  if (!b) return;
+  b.querySelector('.avatar-me').outerHTML = avatarHtml();
+  $('#profileName').textContent = displayName();
+}
+
+function showProfileMenu(btn) {
+  closeMenu();
+  const m = document.createElement('div');
+  m.className = 'menu open floating profile-menu';
+  m.dataset.kind = 'profile';
+  m.setAttribute('role', 'menu');
+  const n = (settings.get('name') || '').trim();
+  m.innerHTML = `<div class="menu-head">${avatarHtml()}<span><b>${esc(n || 'Hello')}</b><small>${n ? 'Everything stays in this browser' : 'Add your name in Settings'}</small></span></div>
+    <div class="sep"></div>
+    <button data-go="#/settings/profile">${icon('user')}<span>Profile</span></button>
+    <button data-go="#/settings/general">${icon('settings')}<span>Settings</span></button>
+    <button data-go="#/settings/memory">${icon('brain')}<span>Memory</span></button>
+    <button data-go="#/saved">${icon('star')}<span>Saved</span></button>
+    <button data-go="#/settings/rules">${icon('wand')}<span>Site rules</span></button>
+    <div class="sep"></div>
+    <button data-go="#/settings/data">${icon('database')}<span>Data and export</span></button>
+    <button data-go="#/settings/about">${icon('info')}<span>About and shortcuts</span></button>`;
+  document.body.appendChild(m);
+  const r = btn.getBoundingClientRect();
+  m.style.left = Math.max(8, r.left) + 'px';
+  m.style.width = Math.max(220, r.width) + 'px';
+  m.style.top = Math.max(8, r.top - m.offsetHeight - 6) + 'px';
+  m.classList.add('from-below');
+  openMenu = m;
+  btn.setAttribute('aria-expanded', 'true');
+  m.onclick = (e) => {
+    const b = e.target.closest('button[data-go]');
+    if (!b) return;
+    closeMenu();
+    if (location.hash === b.dataset.go) route(); else location.hash = b.dataset.go;
+  };
 }
 
 function toggleSide(force) {
@@ -143,6 +187,7 @@ function showMenu(item, btn) {
 }
 function closeMenu() {
   if (openMenu) { openMenu.remove(); openMenu = null; }
+  const pb = $('#profileBtn'); if (pb) pb.setAttribute('aria-expanded', 'false');
   $$('.chat-item.menu-on').forEach((x) => x.classList.remove('menu-on'));
 }
 
@@ -151,23 +196,33 @@ function route() {
   closeMenu();
   const h = location.hash || '#/';
   let m;
-  $$('.side-bottom [data-route]').forEach((a) => a.classList.remove('on'));
+  $$('.side [data-route]').forEach((a) => a.classList.remove('on'));
+  if (isMobile()) toggleSide(false);
   main.classList.remove('fade-in');
   void main.offsetWidth;
   main.classList.add('fade-in');
-  if ((m = h.match(/^#\/c\/([\w-]+)$/))) { mountChat(main, m[1], hooks); const c = chats.get(m[1]); setTitle(c && c.title); }
+  closePreview();
+  if ((m = h.match(/^#\/\?q=(.*)$/))) { sessionStorage.setItem('ws2.prefill', decodeURIComponent(m[1])); history.replaceState(null, '', '#/'); mountChat(main, null, hooks); setTitle(''); }
+  else if ((m = h.match(/^#\/c\/([\w-]+)$/))) { mountChat(main, m[1], hooks); const c = chats.get(m[1]); setTitle(c && c.title); }
   else if (h === '#/teach') { mountTeach(main); mark('teach'); setTitle('Teach'); }
-  else if ((m = h.match(/^#\/settings(?:\/(\w+))?$/))) { mountSettings(main, m[1] || 'general'); mark(m[1] === 'memory' ? 'memory' : 'settings'); setTitle('Settings'); }
+  else if (h === '#/saved') { mountSaved(main, hooks); mark('saved'); setTitle('Saved'); }
+  else if (h === '#/watch') { mountWatch(main); mark('watch'); setTitle('Watch'); }
+  else if ((m = h.match(/^#\/settings(?:\/(\w+))?$/))) { mountSettings(main, m[1] || 'general'); setTitle('Settings'); }
   else { mountChat(main, null, hooks); setTitle(''); }
   drawChats();
   main.scrollTop = 0;
 }
-function mark(r) { const a = $(`.side-bottom [data-route="${r}"]`); if (a) a.classList.add('on'); }
-function setTitle(t) { document.title = t ? t + ' · Web Scraper' : 'Web Scraper'; }
+function mark(r) { const a = $(`.side [data-route="${r}"]`); if (a) a.classList.add('on'); }
+function setTitle(t) {
+  document.title = t ? t + ' · Web Scraper' : 'Web Scraper';
+  const tt = $('#topTitle');
+  if (tt) { tt.textContent = t || 'Web Scraper'; tt.classList.remove('swap'); void tt.offsetWidth; tt.classList.add('swap'); }
+}
 
 const hooks = {
   onChange: () => { drawChats(); },
-  onMakeRule: (url) => { prefillSiteRule(url); location.hash = '#/settings/rules'; }
+  onMakeRule: (url) => { prefillSiteRule(url); location.hash = '#/settings/rules'; },
+  onPreview: (url, tab) => openPreview(url, tab)
 };
 
 // ---------- start ----------
@@ -177,13 +232,16 @@ shell();
 if (localStorage.getItem('ws2.sideHidden') === '1' && !isMobile()) $('#app').classList.add('side-hidden');
 window.addEventListener('hashchange', route);
 window.addEventListener('chats', drawChats);
+window.addEventListener('watches', drawWatchCount);
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.__installPrompt = e; });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
 window.addEventListener('settings', (e) => {
   const k = e.detail && e.detail.k;
-  if (!k || ['theme', 'fontSize', 'density', 'animations'].includes(k)) applyLook();
-  if (k === 'theme' && $('#themeBtn')) $('#themeBtn').innerHTML = themeIcon() + `<span id="themeLabel">${themeLabel()}</span>`;
+  if (!k || ['theme', 'accent', 'fontSize', 'density', 'animations'].includes(k)) applyLook();
+  if (!k || k === 'name' || k === 'avatar') drawProfile();
 });
 document.addEventListener('click', (e) => { if (openMenu && !e.target.closest('.menu.floating')) closeMenu(); });
-window.addEventListener('resize', closeMenu);
+window.addEventListener('resize', () => { closeMenu(); if (!isMobile()) $('#app').classList.remove('side-open'); });
 document.addEventListener('keydown', (e) => {
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); newChat(); setTimeout(() => $('#q') && $('#q').focus(), 60); }
@@ -192,4 +250,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') { closeMenu(); if (isMobile()) toggleSide(false); }
 });
 route();
+drawWatchCount();
 requestAnimationFrame(() => document.body.classList.add('ready'));
+// look at watched pages a moment after the site opens
+setTimeout(() => { if (watches.list().length) checkWatches().then(drawWatchCount); }, 1500);

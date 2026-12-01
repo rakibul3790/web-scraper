@@ -37,6 +37,17 @@ No AI and no paid API. It is plain code: a free web search, a page reader, and k
 - **Settings:** theme, text size, animations, search defaults, video sources, translation, site rules, data export and import.
 - Everything is kept in your browser (localStorage). Nothing goes to a database. Use Settings → Data & privacy → Export to keep a copy.
 
+## Saved, Watch, preview and more
+
+- **Profile:** the button at the bottom of the side bar. Add your name and a picture, pick Bangla or English as your language, install the app, or export all your data. Theme and colour are in Settings → General.
+- **Saved:** press the star on an answer, a video, a link or a source to keep it. Open them from *Saved* in the side bar.
+- **Watch:** follow a price, a part of a page (CSS selector) or the whole page. It looks again each time you open the site, at most once an hour, and shows what changed.
+- **Share and copy:** under an answer. Share sends the answer with a link that puts the same search in the box.
+- **Link preview:** tap a link in an answer to see the page inside the app, with a button to open the site. Switch it off in Settings → General.
+- **Tables:** the preview's *Tables* tab pulls every table on a page; download each one as CSV or Excel, or all of them in one Excel file.
+- **Shortcuts:** type `/` in the box. `/video`, `/answers`, `/links`, `/auto` change the mode (`/video sajek valley` searches videos right away). `/table <link>`, `/preview <link>` and `/watch <link>` work on one page. `/saved`, `/teach`, `/settings` open those pages.
+- **Install on a phone:** in Chrome, open the ⋮ menu and tap *Install app* (or Profile → Install app). On iPhone, tap Share, then *Add to Home Screen*.
+
 ## How to ask so it finds the right thing
 
 The scraper keeps the sentences that contain **your words**, so write the words the answer itself would contain.
@@ -88,14 +99,16 @@ The tests use a small fake internet in `test/fixtures`, so they need no network.
 ## Project layout
 
 ```
-public/        the web page: index.html, css/app.css, js/ (app, chat, teach, settings, results, voice, core, icons)
+public/        the web page: index.html, css/app.css, js/ (app, chat, teach, settings, results, library, preview, xlsx, voice, core, icons), manifest and sw.js for installing
 api/status.js  GET /api/status — tells the page if a YouTube key or access key is set
+api/page.js    POST /api/page — one page: preview, tables, or a value to watch
 api/search.js  POST /api/search  — search + read pages + rank
 api/inspect.js POST /api/inspect — look at one page, suggest parts for a rule, test a rule
 lib/search.js  free web search (several engines at once, junk filtered out)
 lib/extract.js page reader: clean text, automatic details, site rules, suggestions
 lib/rank.js    keyword ranking and the extractive summary
 lib/robots.js  robots.txt check
+lib/page.js    preview, tables and watch values for one page
 lib/scrape.js  puts it all together
 server.js      local server for npm start
 ```

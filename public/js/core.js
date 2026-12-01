@@ -52,7 +52,7 @@ export const store = {
 
 // ---------- settings ----------
 export const DEFAULTS = {
-  theme: 'system', fontSize: 'm', animations: true, density: 'comfortable', sendOnEnter: true, showSources: true,
+  name: '', avatar: '', prefLang: 'bn', accent: 'blue', previewLinks: true, theme: 'system', fontSize: 'm', animations: true, density: 'comfortable', sendOnEnter: true, showSources: true,
   mode: 'auto', count: 'auto', maxPages: 6, sources: ['youtube', 'dailymotion', 'commons', 'web'],
   length: 'any', since: 'any', lang: 'any', linkType: 'auto', sameSite: false,
   voiceLang: 'bn-BD', voiceAutoSend: false, translate: false, trDir: 'bn-en', browserTranslator: true,
@@ -72,6 +72,7 @@ export function applyLook() {
   root.dataset.theme = dark ? 'dark' : 'light';
   root.dataset.font = s.fontSize;
   root.dataset.density = s.density;
+  root.dataset.accent = s.accent || 'blue';
   root.classList.toggle('no-motion', !s.animations);
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyLook);
@@ -287,3 +288,32 @@ export function csv(rows) {
   const cell = (v) => '"' + String(Array.isArray(v) ? v.join(', ') : v == null ? '' : v).replace(/"/g, '""') + '"';
   return '﻿' + [cols.map(cell).join(','), ...rows.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\r\n');
 }
+
+// ---------- saved results ----------
+// kind: 'answer' | 'video' | 'link' | 'page'
+export const saved = {
+  list() { return store.get('saved', []); },
+  save(list) { store.set('saved', list); window.dispatchEvent(new Event('saved')); },
+  has(url) { return !!url && this.list().some((x) => x.url === url); },
+  add(item) {
+    const list = this.list();
+    if (item.url && list.some((x) => x.url === item.url && x.kind === item.kind)) return false;
+    list.unshift({ id: uid(), at: Date.now(), ...item });
+    this.save(list.slice(0, 500));
+    return true;
+  },
+  removeUrl(url) { this.save(this.list().filter((x) => x.url !== url)); },
+  remove(id) { this.save(this.list().filter((x) => x.id !== id)); }
+};
+
+// ---------- watches ----------
+// { id, url, label, kind: 'price'|'text'|'css', selector, value, hash, checked, changed, history: [{at, value}] }
+export const watches = {
+  list() { return store.get('watches', []); },
+  save(list) { store.set('watches', list); window.dispatchEvent(new Event('watches')); },
+  get(id) { return this.list().find((w) => w.id === id); },
+  add(w) { const list = this.list(); const item = { id: uid(), created: Date.now(), history: [], changed: false, ...w }; list.unshift(item); this.save(list); return item; },
+  update(id, patch) { this.save(this.list().map((w) => (w.id === id ? { ...w, ...patch } : w))); },
+  remove(id) { this.save(this.list().filter((w) => w.id !== id)); },
+  changedCount() { return this.list().filter((w) => w.changed).length; }
+};

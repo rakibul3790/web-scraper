@@ -9,6 +9,9 @@
     "api/inspect.js": {
       "maxDuration": 30
     },
+    "api/page.js": {
+      "maxDuration": 30
+    },
     "api/translate.js": {
       "maxDuration": 15
     }

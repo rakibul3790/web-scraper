@@ -1,5 +1,5 @@
 // Draws one search result (answers, videos or links) inside a chat turn.
-import { esc, hostOf, safeHref, words, highlight, saveFile, csv, settings } from './core.js';
+import { esc, hostOf, safeHref, words, highlight, saveFile, csv, settings, saved, toast } from './core.js';
 import { icon } from './icons.js';
 
 const fmtDur = (s) => {
@@ -36,8 +36,26 @@ function howItSearched(d) {
 function notices(d) {
   return (d.warnings || []).map((w) => `<div class="notice">${icon('info')}<span>${esc(w)}</span></div>`).join('');
 }
-function actions(list) {
-  return `<div class="r-actions">${list.map(([kind, label]) => `<button class="chip-btn" data-dl="${kind}">${icon('download')}${esc(label)}</button>`).join('')}</div>`;
+function actions(list, d) {
+  const share = d && d.mode !== 'links' ? `<button class="chip-btn" data-act="save">${icon('star')}<span>${savedAnswer(d) ? 'Saved' : 'Save'}</span></button>
+    <button class="chip-btn" data-act="copy">${icon('copy')}<span>Copy</span></button>
+    <button class="chip-btn" data-act="share">${icon('upload')}<span>Share</span></button><span class="r-sep"></span>` : '';
+  return `<div class="r-actions">${share}${list.map(([kind, label]) => `<button class="chip-btn" data-dl="${kind}">${icon('download')}${esc(label)}</button>`).join('')}</div>`;
+}
+const star = (url, title, kind, extra = '') => `<button class="star-btn ${saved.has(url) ? 'on' : ''}" data-star="${esc(url)}" data-title="${esc(title)}" data-kind="${kind}" ${extra} title="Save" aria-label="Save">${icon('star')}</button>`;
+const savedAnswer = (d) => saved.list().some((x) => x.kind === 'answer' && x.url === answerKey(d));
+const answerKey = (d) => 'q:' + String(d.query || d.topic || '').toLowerCase() + ':' + (d.mode || '');
+
+/** Plain text of a result, for Copy and Share. */
+export function resultText(d, question) {
+  const lines = [question || d.query || d.topic || ''];
+  if (d.mode === 'videos') d.videos.slice(0, 10).forEach((v, i) => lines.push(`${i + 1}. ${v.title} — ${v.url}`));
+  else {
+    (d.summary || []).forEach((x, i) => lines.push(`${i + 1}. ${x.text} (${hostOf(x.url)})`));
+    const src = [...new Set((d.summary || []).map((x) => x.url))];
+    if (src.length) lines.push('', 'Sources:', ...src);
+  }
+  return lines.join('\n');
 }
 
 // ---------- answers ----------
@@ -71,14 +89,14 @@ function answers(d) {
         const url = p.finalUrl || p.url;
         const pass = (p.passages || []).slice(0, 2);
         return `<div class="src ${p.status === 'ok' ? '' : 'off'}" style="--i:${i}">
-          <div class="src-top"><img class="fav" alt="" loading="lazy" src="https://icons.duckduckgo.com/ip3/${esc(hostOf(url))}.ico" onerror="this.style.visibility='hidden'">${ext(url, esc(p.title || hostOf(url)), 'src-title')}</div>
+          <div class="src-top"><img class="fav" alt="" loading="lazy" src="https://icons.duckduckgo.com/ip3/${esc(hostOf(url))}.ico" onerror="this.style.visibility='hidden'">${ext(url, esc(p.title || hostOf(url)), 'src-title')}${star(url, p.title || hostOf(url), 'page')}</div>
           <div class="src-url">${esc(hostOf(url))}${p.note ? ' · ' + esc(p.note) : ''}</div>
           ${pass.map((x) => `<p class="src-pass">${highlight(x.text, ws)}</p>`).join('')}
           ${p.status === 'ok' ? `<button class="link-btn" data-rule="${esc(url)}">${icon('wand')}Make a site rule</button>` : ''}
         </div>`;
       }).join('')}</div></div>`);
   }
-  out.push(actions([['json', 'JSON'], ['passages-csv', 'Matches CSV'], ...(ruleCols.size || factCols.length ? [['details-csv', 'Details CSV']] : []), ...(d.items && d.items.length ? [['items-csv', 'Items CSV']] : [])]));
+  out.push(actions([['json', 'JSON'], ['passages-csv', 'Matches CSV'], ...(ruleCols.size || factCols.length ? [['details-csv', 'Details CSV']] : []), ...(d.items && d.items.length ? [['items-csv', 'Items CSV']] : [])], d));
   return out.join('');
 }
 
@@ -96,12 +114,12 @@ function videos(d) {
           <span class="v-play">${icon('play')}</span>
           ${v.duration ? `<span class="v-dur">${fmtDur(v.duration)}</span>` : ''}</a>
         <div class="v-body">
-          <span class="v-src ${SRC_CLASS[v.source] || ''}">${esc(v.source)}</span>
+          <div class="v-row"><span class="v-src ${SRC_CLASS[v.source] || ''}">${esc(v.source)}</span>${star(v.url, v.title || hostOf(v.url), 'video', `data-thumb="${esc(safeHref(v.thumbnail) !== '#' ? v.thumbnail : '')}"`)}</div>
           ${ext(v.url, highlight(v.title || hostOf(v.url), ws), 'v-title')}
           ${metaLine ? `<div class="v-meta">${metaLine}</div>` : ''}${from}
         </div></article>`;
     }).join('')}</div>`);
-    out.push(actions([['videos-csv', 'CSV'], ['json', 'JSON']]));
+    out.push(actions([['videos-csv', 'CSV'], ['json', 'JSON']], d));
   }
   return out.join('');
 }
@@ -117,7 +135,7 @@ function links(d, filter = 'all') {
     out.push(`<ul class="llist">${list.map((l, i) => `<li style="--i:${Math.min(i, 20)}">
       <span class="l-ic t-${esc(l.type)}">${icon(LINK_ICONS[l.type] || 'link')}</span>
       <div class="l-main">${ext(l.url, highlight(l.text || hostOf(l.url), ws), 'l-title')}<div class="l-url">${esc(l.url)}</div></div>
-      <button class="icon-btn sm" data-copy="${esc(l.url)}" title="Copy link" aria-label="Copy link">${icon('copy')}</button></li>`).join('')}</ul>`);
+      ${star(l.url, l.text || hostOf(l.url), 'link')}<button class="icon-btn sm" data-copy="${esc(l.url)}" title="Copy link" aria-label="Copy link">${icon('copy')}</button></li>`).join('')}</ul>`);
     out.push(actions([['links-csv', 'CSV'], ['json', 'JSON']]));
   }
   const bad = (d.pages || []).filter((p) => !['ok', 'file'].includes(p.status));
@@ -135,6 +153,40 @@ export function renderResult(el, d, hooks = {}) {
     el.querySelectorAll('[data-lf]').forEach((b) => (b.onclick = () => { filter = b.dataset.lf; draw(); }));
     el.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); b.innerHTML = icon('check'); setTimeout(() => (b.innerHTML = icon('copy')), 1200); } catch (_) { /* no clipboard */ } }));
     el.querySelectorAll('[data-rule]').forEach((b) => (b.onclick = () => hooks.onMakeRule && hooks.onMakeRule(b.dataset.rule)));
+    el.querySelectorAll('[data-star]').forEach((b) => (b.onclick = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const url = b.dataset.star;
+      if (saved.has(url)) { saved.removeUrl(url); b.classList.remove('on'); toast('Removed from Saved'); return; }
+      saved.add({ kind: b.dataset.kind, url, title: b.dataset.title, thumb: b.dataset.thumb || '', query: hooks.question || d.query || d.topic || '' });
+      b.classList.add('on', 'pop'); setTimeout(() => b.classList.remove('pop'), 400);
+      toast('Saved');
+    }));
+    // tap a link to preview it inside the app (Ctrl or ⌘ + click still opens the site)
+    if (hooks.onPreview && settings.get('previewLinks')) {
+      el.querySelectorAll('a.cite, a.src-title, a.l-title, .tbl a').forEach((a) => (a.onclick = (e) => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return;
+        e.preventDefault();
+        hooks.onPreview(a.href);
+      }));
+    }
+    el.querySelectorAll('[data-act]').forEach((b) => (b.onclick = async () => {
+      const text = resultText(d, hooks.question);
+      if (b.dataset.act === 'copy') {
+        try { await navigator.clipboard.writeText(text); toast('Copied'); } catch (_) { toast('Could not copy', 'err'); }
+      } else if (b.dataset.act === 'share') {
+        const link = location.origin + '/#/?q=' + encodeURIComponent(hooks.question || d.query || d.topic || '');
+        if (navigator.share) { try { await navigator.share({ title: 'Web Scraper', text, url: link }); } catch (_) { /* closed */ } }
+        else { try { await navigator.clipboard.writeText(text + '\n\n' + link); toast('Copied with a link to search it again'); } catch (_) { toast('Could not copy', 'err'); } }
+      } else if (b.dataset.act === 'save') {
+        const key = answerKey(d);
+        if (savedAnswer(d)) { saved.save(saved.list().filter((x) => x.url !== key)); b.classList.remove('on'); b.querySelector('span').textContent = 'Save'; toast('Removed from Saved'); return; }
+        const first = (d.summary || [])[0];
+        saved.add({ kind: 'answer', url: key, query: hooks.question || d.query || d.topic || '', title: hooks.question || d.query || d.topic || 'Answer',
+          text: d.mode === 'videos' ? d.videos.slice(0, 5).map((v) => v.title).join(' · ') : (d.summary || []).slice(0, 3).map((x) => x.text).join(' ') || (first && first.text) || '',
+          sources: d.mode === 'videos' ? d.videos.slice(0, 4).map((v) => v.url) : [...new Set((d.summary || []).map((x) => x.url))] });
+        b.classList.add('on'); b.querySelector('span').textContent = 'Saved'; toast('Saved');
+      }
+    }));
   };
   draw();
 }

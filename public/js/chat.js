@@ -11,8 +11,36 @@ const MODES = {
   links: { label: 'Links', icon: 'link', hint: 'Every link on pages, sorted by type' }
 };
 const PLACEHOLDER = { auto: 'Ask for anything: answers, videos or links', answers: 'e.g. Galaxy S24 Ultra price in Bangladesh', videos: 'e.g. Sajek Valley travel video', links: 'e.g. pdf links, or paste a page under Links' };
-const SUGGEST = ['Sajek Valley travel video', 'Galaxy S24 Ultra battery capacity', 'how to draw a cat YouTube'];
+const SUGGEST = [
+  { q: 'Sajek Valley travel video', t: 'Travel videos', d: 'Sajek Valley trips from several sites', ic: 'video', c: 'c1' },
+  { q: 'Galaxy S24 Ultra battery capacity', t: 'Quick facts', d: 'Phone specs read from web pages', ic: 'fileText', c: 'c2' },
+  { q: 'how to draw a cat YouTube', t: 'Learn something', d: 'Step by step drawing videos', ic: 'bookOpen', c: 'c3' },
+  { q: 'Galaxy S24 Ultra price in Bangladesh', t: 'Prices', d: 'What shops are asking right now', ic: 'tag', c: 'c4' }
+];
+const ROTATE = ['Ask for anything: answers, videos or links', 'Try “Sajek Valley travel video”', 'Type / for shortcuts like /video or /links', 'Try “Galaxy S24 Ultra price in Bangladesh”', 'Speak in Bangla or English'];
 const STAGES = ['Searching the web', 'Reading pages', 'Picking the best parts'];
+const COMMANDS = [
+  { cmd: '/auto', label: 'Auto', hint: 'Pick answers, videos or links from your words', icon: 'sparkle', mode: 'auto' },
+  { cmd: '/answers', label: 'Answers', hint: 'Facts and sentences from pages', icon: 'fileText', mode: 'answers' },
+  { cmd: '/video', label: 'Videos', hint: 'Videos from several sites', icon: 'video', mode: 'videos' },
+  { cmd: '/links', label: 'Links', hint: 'Every link on pages, sorted by type', icon: 'link', mode: 'links' },
+  { cmd: '/table', label: 'Get tables', hint: 'Paste a page link after it', icon: 'database', go: 'table' },
+  { cmd: '/preview', label: 'Preview a page', hint: 'Paste a page link after it', icon: 'globe', go: 'preview' },
+  { cmd: '/watch', label: 'Watch a page or price', hint: 'Paste a page link after it', icon: 'clock', go: 'watch' },
+  { cmd: '/saved', label: 'Saved', hint: 'Open what you saved', icon: 'star', hash: '#/saved' },
+  { cmd: '/teach', label: 'Teach', hint: 'Open the Teach page', icon: 'graduation', hash: '#/teach' },
+  { cmd: '/settings', label: 'Settings', hint: 'Open Settings', icon: 'settings', hash: '#/settings/general' }
+];
+const ALIASES = { '/videos': '/video', '/v': '/video', '/a': '/answers', '/answer': '/answers', '/l': '/links', '/link': '/links', '/tables': '/table', '/t': '/table' };
+let rotTimer = null;
+
+function greeting() {
+  const h = new Date().getHours();
+  const part = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  const n = (settings.get('name') || '').trim();
+  return n ? `${part}, ${n}` : part;
+}
+function wordsIn(text) { return esc(text).split(' ').map((w, i) => `<span class="w" style="--i:${i}">${w}</span>`).join(' '); }
 
 let chat = null;        // the open conversation
 let running = null;     // AbortController while a search runs
@@ -33,17 +61,82 @@ export function mountChat(main, chatId, hooks = {}) {
   main.innerHTML = `<div class="chat ${chat ? 'has-turns' : 'empty'}">
       <div class="thread" id="thread"></div>
       <div class="dock">
-        <div class="hello"><h1>What do you want to find?</h1><p>Answers, videos or links from the web, in Bangla or English.</p></div>
+        <div class="hello"><span class="hello-mark">${icon('logo')}</span><h1>${wordsIn(greeting())}</h1><p>What do you want to find today?</p></div>
         ${composerHtml()}
-        <div class="suggest" id="suggest">${SUGGEST.map((s) => `<button class="sug">${esc(s)}</button>`).join('')}</div>
+        <div class="suggest" id="suggest">${SUGGEST.map((s, i) => `<button type="button" class="sug ${s.c}" style="--i:${i}" data-q="${esc(s.q)}"><span class="sug-ic">${icon(s.ic)}</span><span class="sug-text"><b>${esc(s.t)}</b><small>${esc(s.d)}</small></span>${icon('arrowUp', 'sug-go')}</button>`).join('')}</div>
         <p class="foot-note">Searches public web pages. Pages that ask bots to stay away are skipped.</p>
       </div>
     </div>`;
   wireComposer(main);
-  $$('.sug', main).forEach((b) => (b.onclick = () => { const q = $('#q'); q.value = b.textContent; autosize(q); q.focus(); }));
+  $$('.sug', main).forEach((b) => (b.onclick = () => { const q = $('#q'); q.value = b.dataset.q; autosize(q); q.focus(); q.classList.remove('flash'); void q.offsetWidth; q.classList.add('flash'); }));
+  startRotate();
+  const pre = sessionStorage.getItem('ws2.prefill');
+  if (pre && !chat) { sessionStorage.removeItem('ws2.prefill'); const q = $('#q'); q.value = pre; autosize(q); }
   if (chat) chat.turns.forEach((t) => drawTurn(t, false));
   scrollDown(false);
   setTimeout(() => $('#q') && $('#q').focus(), 50);
+}
+
+function startRotate() {
+  clearInterval(rotTimer);
+  if (chat || opts.mode !== 'auto') return;
+  let i = 0;
+  rotTimer = setInterval(() => {
+    const q = $('#q');
+    if (!q || !document.body.contains(q)) { clearInterval(rotTimer); return; }
+    if (q.value) return;
+    if ($('.chat') && !$('.chat').classList.contains('empty')) { clearInterval(rotTimer); q.placeholder = PLACEHOLDER[opts.mode]; return; }
+    i = (i + 1) % ROTATE.length;
+    q.classList.add('ph-out');
+    setTimeout(() => { q.placeholder = ROTATE[i]; q.classList.remove('ph-out'); }, 220);
+  }, 3800);
+}
+
+// ---------- slash shortcuts ----------
+function cmdMatches(v) {
+  const m = v.match(/^\/(\S*)$/);
+  if (!m) return [];
+  const t = '/' + m[1].toLowerCase();
+  return COMMANDS.filter((c) => c.cmd.startsWith(t) || c.label.toLowerCase().startsWith(m[1].toLowerCase()));
+}
+let cmdIndex = 0;
+function drawCmdMenu() {
+  const q = $('#q');
+  const menu = $('#cmdMenu');
+  if (!menu) return;
+  const list = cmdMatches(q.value);
+  if (!list.length) { menu.classList.remove('open'); return; }
+  cmdIndex = Math.min(cmdIndex, list.length - 1);
+  menu.innerHTML = list.map((c, i) => `<button type="button" role="option" class="${i === cmdIndex ? 'on' : ''}" data-cmd="${c.cmd}">${icon(c.icon)}<span><b>${c.cmd}</b><small>${esc(c.label)} · ${esc(c.hint)}</small></span></button>`).join('');
+  menu.classList.add('open');
+  $$('button', menu).forEach((b) => (b.onmousedown = (e) => { e.preventDefault(); pickCmd(b.dataset.cmd); }));
+}
+function pickCmd(cmd) {
+  const q = $('#q');
+  const c = COMMANDS.find((x) => x.cmd === cmd);
+  $('#cmdMenu').classList.remove('open');
+  if (!c) return;
+  if (c.mode) { setMode(c.mode); q.value = ''; autosize(q); toast(c.label + ' mode'); return; }
+  if (c.hash) { q.value = ''; autosize(q); location.hash = c.hash; return; }
+  q.value = c.cmd + ' '; autosize(q); q.focus();
+}
+// "/video sajek" → videos mode + "sajek". Returns true when the text was a command that is done.
+function runCommand(text) {
+  const m = text.match(/^(\/\w+)\s*([\s\S]*)$/);
+  if (!m) return null;
+  const cmd = ALIASES[m[1].toLowerCase()] || m[1].toLowerCase();
+  const c = COMMANDS.find((x) => x.cmd === cmd);
+  if (!c) return null;
+  const rest = m[2].trim();
+  if (c.mode) { setMode(c.mode); return rest ? { text: rest } : { done: true }; }
+  if (c.hash) { location.hash = c.hash; return { done: true }; }
+  if (c.go) {
+    if (!/^https?:\/\/\S+$/i.test(rest)) { toast('Paste a full link after ' + c.cmd + ', like ' + c.cmd + ' https://example.com', 'err'); return { done: true, keep: true }; }
+    if (c.go === 'watch') { sessionStorage.setItem('ws2.watchAdd', rest); location.hash = '#/watch'; }
+    else if (hooksRef.onPreview) hooksRef.onPreview(rest, c.go === 'table' ? 'tables' : 'preview');
+    return { done: true };
+  }
+  return null;
 }
 
 function composerHtml() {
@@ -53,6 +146,7 @@ function composerHtml() {
       <textarea id="urls" class="input" rows="2" placeholder="https://example.com/page  (one per line)"></textarea>
     </div>
     <div class="tr-note hidden" id="trNote"></div>
+    <div class="menu cmd-menu" id="cmdMenu" role="listbox" aria-label="Shortcuts"></div>
     <textarea id="q" rows="1" placeholder="${esc(PLACEHOLDER[opts.mode])}" aria-label="What do you want to find?"></textarea>
     <div class="c-bar">
       <div class="c-left">
@@ -126,8 +220,24 @@ function closePops(except) {
 
 function wireComposer(root) {
   const q = $('#q', root);
-  q.addEventListener('input', () => { autosize(q); $('#trNote').classList.add('hidden'); delete q.dataset.keep; });
+  q.addEventListener('input', () => { autosize(q); $('#trNote').classList.add('hidden'); delete q.dataset.keep; cmdIndex = 0; drawCmdMenu(); });
+  q.addEventListener('blur', () => setTimeout(() => $('#cmdMenu') && $('#cmdMenu').classList.remove('open'), 120));
   q.addEventListener('keydown', (e) => {
+    const menuOpen = $('#cmdMenu').classList.contains('open');
+    if (menuOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      const n = cmdMatches(q.value).length;
+      cmdIndex = (cmdIndex + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+      drawCmdMenu();
+      return;
+    }
+    if (menuOpen && (e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) {
+      e.preventDefault();
+      const c = cmdMatches(q.value)[cmdIndex];
+      if (c) pickCmd(c.cmd);
+      return;
+    }
+    if (menuOpen && e.key === 'Escape') { $('#cmdMenu').classList.remove('open'); return; }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && settings.get('sendOnEnter')) { e.preventDefault(); $('#composer').requestSubmit(); }
   });
   $('#urls').addEventListener('input', updateSend);
@@ -178,6 +288,7 @@ function setMode(m) {
   $('#modeBtn').innerHTML = `${icon(MODES[m].icon)}<span>${MODES[m].label}</span>${icon('chevronDown', 'chev')}`;
   $$('#modeMenu [data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
   $('#modeMenu').classList.remove('open');
+  clearInterval(rotTimer);
   $('#q').placeholder = PLACEHOLDER[m];
   if (m === 'links') { $('#urlBox').classList.remove('hidden'); $('#urlBtn').classList.add('on'); }
   $('#q').focus();
@@ -232,6 +343,9 @@ async function translateBox() {
 async function send() {
   const q = $('#q');
   readOpts();
+  const cmd = runCommand(q.value.trim());
+  if (cmd && cmd.done) { if (!cmd.keep) { q.value = ''; autosize(q); } return; }
+  if (cmd && cmd.text) { q.value = cmd.text; readOpts(); }
   if (settings.get('translate') && !q.dataset.keep && q.value.trim()) await translateBox();
   const text = q.value.trim();
   const urls = listOf(opts.urls);
@@ -263,7 +377,11 @@ async function send() {
   updateSend();
   const stageEl = $('.stage-text', el);
   let s = 0;
-  const timer = setInterval(() => { s = Math.min(s + 1, STAGES.length - 1); if (stageEl) stageEl.textContent = STAGES[s] + '…'; }, 6000);
+  const timer = setInterval(() => {
+    s = Math.min(s + 1, STAGES.length - 1);
+    if (stageEl) { stageEl.classList.remove('swap'); void stageEl.offsetWidth; stageEl.classList.add('swap'); stageEl.textContent = STAGES[s] + '…'; }
+    $$('.steps li', el).forEach((li) => { const n = Number(li.dataset.step); li.classList.toggle('done', n < s); li.classList.toggle('now', n === s); });
+  }, 6000);
   try {
     const d = await api('/api/search', body, running.signal);
     turn.result = slimResult(d);
@@ -289,16 +407,23 @@ function drawTurn(t, loading) {
     <div class="bot"><div class="avatar">${icon('logo')}</div><div class="bot-body"></div></div>`;
   $('#thread').appendChild(wrap);
   if (loading) {
-    $('.bot-body', wrap).innerHTML = `<div class="working"><span class="pulse"></span><span class="stage-text">${STAGES[0]}…</span></div>
+    $('.bot-body', wrap).innerHTML = `<div class="working"><span class="dots"><i></i><i></i><i></i></span><span class="stage-text">${STAGES[0]}…</span></div>
+      <ol class="steps">${STAGES.map((x, i) => `<li class="${i === 0 ? 'now' : ''}" data-step="${i}"><span class="step-dot">${icon('check')}</span><span>${x}</span></li>`).join('')}</ol>
       <div class="skel"><i></i><i></i><i class="short"></i></div>`;
+    wrap.classList.add('loading');
   } else fillTurn(wrap, t);
   return wrap;
 }
 
 function fillTurn(wrap, t) {
   const body = $('.bot-body', wrap);
+  wrap.classList.remove('loading');
   body.classList.add('fade-in');
-  renderResult(body, t.result, { onMakeRule: (url) => hooksRef.onMakeRule && hooksRef.onMakeRule(url) });
+  renderResult(body, t.result, {
+    onMakeRule: (url) => hooksRef.onMakeRule && hooksRef.onMakeRule(url),
+    onPreview: (url, tab) => hooksRef.onPreview && hooksRef.onPreview(url, tab),
+    question: t.text
+  });
   const tag = resultSummary(t.result);
   if (tag && t.result && !t.result.error) body.insertAdjacentHTML('afterbegin', `<div class="bot-title">${esc(tag)}</div>`);
 }
@@ -310,4 +435,4 @@ function scrollDown(smooth) {
   if (last) last.scrollIntoView({ behavior: smooth && settings.get('animations') ? 'smooth' : 'auto', block: 'start' });
 }
 
-export function stopChat() { if (running) running.abort(); }
+export function stopChat() { if (running) running.abort(); clearInterval(rotTimer); }

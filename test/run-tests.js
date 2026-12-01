@@ -336,6 +336,34 @@ test('favourite sites go first and hidden sites are removed', () => {
   assert.strictEqual(same.links.length, 1);
 });
 
+test('page preview, tables and watch values', () => {
+  const { pagePreview, pageTables, watchValue } = require('../lib/page');
+  const html = `<html><head><title>Phone shop</title><meta name="description" content="Best phones">
+    <script type="application/ld+json">{"@type":"Product","name":"S24","offers":{"price":"145000","priceCurrency":"BDT"}}</script></head>
+    <body><nav>Home</nav><main><h1>Galaxy S24 Ultra</h1><p>The Galaxy S24 Ultra is a large phone with a titanium frame and a built in pen for notes.</p>
+    <h2>Prices</h2><table><thead><tr><th>Model</th><th>Price</th></tr></thead><tbody><tr><td>256GB</td><td>145,000</td></tr><tr><td colspan="2">Note</td></tr></tbody></table>
+    <table><tr><td>only one row</td></tr></table><div id="stock">In stock</div></main></body></html>`;
+  const p = pagePreview(html, 'https://shop.example/s24');
+  assert.strictEqual(p.title, 'Phone shop');
+  assert.strictEqual(p.price, 'BDT 145000');
+  assert.ok(p.paragraphs[0].startsWith('The Galaxy S24 Ultra'));
+  assert.strictEqual(p.tableCount, 2);
+  const t = pageTables(html);
+  assert.strictEqual(t.length, 1);
+  assert.deepStrictEqual(t[0].rows, [['Model', 'Price'], ['256GB', '145,000'], ['Note', '']]);
+  assert.strictEqual(t[0].header, true);
+  assert.strictEqual(t[0].caption, 'Prices');
+  const w = watchValue(html, 'https://shop.example/s24', { kind: 'price' });
+  assert.strictEqual(w.value, 'BDT 145000');
+  assert.ok(w.hash.length === 16);
+  const c = watchValue(html, 'https://shop.example/s24', { kind: 'css', selector: '#stock' });
+  assert.strictEqual(c.value, 'In stock');
+  const bad = watchValue(html, 'https://shop.example/s24', { kind: 'css', selector: '##' });
+  assert.ok(bad.note);
+  const changed = watchValue(html.replace('In stock', 'Sold out'), 'https://shop.example/s24', { kind: 'text' });
+  assert.notStrictEqual(changed.hash, watchValue(html, 'https://shop.example/s24', { kind: 'text' }).hash);
+});
+
 (async () => {
   let failed = 0;
   for (const t of tests) {
