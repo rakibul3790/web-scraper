@@ -117,16 +117,26 @@ $('#trBtn').onclick = async () => {
   if (trOn && $('#q').value.trim()) await translateBox();
 };
 const translators = {};
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+// Chrome's built-in translator works on your device for free, but only once its
+// language pack is downloaded. Until then the free online service is used, and
+// the download is started in the background for next time.
 async function browserTranslate(text, from, to) {
   if (!('Translator' in self)) return null;
+  const key = from + to;
   try {
-    const key = from + to;
     if (!translators[key]) {
-      const av = await self.Translator.availability({ sourceLanguage: from, targetLanguage: to });
-      if (av === 'unavailable') return null;
-      translators[key] = await self.Translator.create({ sourceLanguage: from, targetLanguage: to });
+      const av = await withTimeout(self.Translator.availability({ sourceLanguage: from, targetLanguage: to }), 3000);
+      if (av !== 'available') {
+        if (av === 'downloadable' && !translators[key + ':dl']) {
+          translators[key + ':dl'] = true;
+          self.Translator.create({ sourceLanguage: from, targetLanguage: to }).then((t) => (translators[key] = t)).catch(() => {});
+        }
+        return null;
+      }
+      translators[key] = await withTimeout(self.Translator.create({ sourceLanguage: from, targetLanguage: to }), 5000);
     }
-    return await translators[key].translate(text);
+    return await withTimeout(translators[key].translate(text), 6000);
   } catch (_) { return null; }
 }
 async function translateText(text) {
