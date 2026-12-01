@@ -56,7 +56,7 @@ function answers(d) {
   if (ruleCols.size || factCols.length) {
     const cols = [...ruleCols, ...factCols];
     out.push(`<div class="block"><div class="block-head"><h4>Details found</h4></div><div class="table-wrap"><table class="tbl"><thead><tr><th>Page</th>${cols.map((c) => `<th>${esc(ruleCols.has(c) ? c : FACT_LABELS[c] || c)}</th>`).join('')}</tr></thead><tbody>
-      ${ok.map((p) => `<tr><td>${ext(p.finalUrl || p.url, esc(hostOf(p.finalUrl || p.url)))}</td>${cols.map((c) => { const v = ruleCols.has(c) ? p.rule && p.rule.fields && p.rule.fields[c] : p.facts && p.facts[c]; return `<td>${esc(Array.isArray(v) ? v.join(', ') : v || '')}</td>`; }).join('')}</tr>`).join('')}
+      ${ok.map((p) => `<tr><td>${ext(p.finalUrl || p.url, esc(hostOf(p.finalUrl || p.url)))}</td>${cols.map((c) => { let v = ruleCols.has(c) ? p.rule && p.rule.fields && p.rule.fields[c] : p.facts && p.facts[c]; if (!ruleCols.has(c) && /published|eventDate/.test(c) && fmtDate(v)) v = fmtDate(v); return `<td>${esc(Array.isArray(v) ? v.join(', ') : v || '')}</td>`; }).join('')}</tr>`).join('')}
       </tbody></table></div></div>`);
   }
   if (d.items && d.items.length) {

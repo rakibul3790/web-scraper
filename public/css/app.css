@@ -298,8 +298,8 @@ html.no-motion .main { scroll-behavior: auto; }
 .scrim { display: none; }
 
 @media (max-width: 860px) {
-  .side { position: fixed; z-index: 50; top: 0; bottom: 0; left: 0; margin-left: 0 !important; transform: translateX(-102%); box-shadow: var(--shadow-lg); width: min(300px, 86vw); }
-  .app.side-open .side { transform: none; }
+  .side { position: fixed; z-index: 50; top: 0; bottom: 0; left: 0; margin-left: 0 !important; transform: translateX(-102%); width: min(300px, 86vw); }
+  .app.side-open .side { transform: none; box-shadow: var(--shadow-lg); }
   .scrim { display: block; position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.32); opacity: 0; pointer-events: none; transition: opacity .25s var(--ease); }
   .app.side-open .scrim { opacity: 1; pointer-events: auto; }
   .topbar { display: flex !important; }
@@ -328,7 +328,7 @@ html.no-motion .main { scroll-behavior: auto; }
 .chat.empty .foot-note { margin-top: 22px; }
 
 .composer {
-  position: relative; background: var(--bg); border: 1px solid var(--line-2); border-radius: 22px;
+  position: relative; z-index: 20; background: var(--bg); border: 1px solid var(--line-2); border-radius: 22px;
   box-shadow: var(--shadow); padding: 10px 10px 8px 14px;
   transition: border-color var(--t), box-shadow var(--t);
   animation: fadeUp .35s var(--ease) both;

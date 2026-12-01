@@ -38,7 +38,7 @@ function tryIt() {
     ${applied.length ? `<dt>Changes</dt><dd>${applied.map(esc).join('<br>')}</dd>` : ''}</dl>`;
 }
 
-function opt(map, v) { return Object.entries(map).map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join(''); }
+function opt(map, v) { return (Array.isArray(map) ? map : Object.entries(map)).map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join(''); }
 
 function openForm(rule) {
   editing = rule;
@@ -59,7 +59,7 @@ function openForm(rule) {
       <label class="field"><span>Add these words</span><input class="input" id="t-add" value="${esc(r.addWords)}" placeholder="official, 2026"></label>
       <div class="row2">
         <label class="field"><span>Mode</span><select class="input" id="t-mode">${opt(MODE_T, r.mode)}</select></label>
-        <label class="field"><span>How many results</span><select class="input" id="t-count">${opt({ keep: 'Keep as it is', 5: '5', 10: '10', 15: '15', 20: '20', 30: '30' }, String(r.count))}</select></label>
+        <label class="field"><span>How many results</span><select class="input" id="t-count">${opt([['keep', 'Keep as it is'], ['5', '5'], ['10', '10'], ['15', '15'], ['20', '20'], ['30', '30']], String(r.count))}</select></label>
       </div>
       <label class="field"><span>Only these sites</span><input class="input" id="t-sites" value="${esc(listOf(r.sites).join(', '))}" placeholder="gsmarena.com, daraz.com.bd"></label>
       <div class="row2">

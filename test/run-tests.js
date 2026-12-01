@@ -314,6 +314,11 @@ test('videos that miss the main topic word are dropped when enough match', async
   const r = await video.runVideoSearch({ query: 'Sajek Valley travel video', sources: ['dailymotion'] }, { fetchImpl, engines: [] });
   assert.strictEqual(r.videos.length, 4);
   assert.ok(r.videos.every((v) => v.title.startsWith('Sajek')));
+  // even when only a few fit, the other places stay out
+  const few = ['Sajek Valley trip', 'Kumrat Valley travel', 'Sun Valley travel guide', 'Hunter Valley travel'].map((title, i) => ({ id: 'y' + i + 'abc', title, duration: 300, created_time: 1700000000 }));
+  const f2 = fakeInternet({ 'https://api.dailymotion.com/videos': { body: JSON.stringify({ list: few }), type: 'application/json' } });
+  const r2 = await video.runVideoSearch({ query: 'Sajek Valley travel video', sources: ['dailymotion'] }, { fetchImpl: f2.fetchImpl, engines: [] });
+  assert.deepStrictEqual(r2.videos.map((v) => v.title), ['Sajek Valley trip']);
 });
 
 test('favourite sites go first and hidden sites are removed', () => {
