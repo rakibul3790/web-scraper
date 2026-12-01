@@ -18,7 +18,8 @@ function words(q) {
 function highlight(text, ws) {
   let h = esc(text);
   if (!ws.length) return h;
-  const re = new RegExp('(' + ws.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'giu');
+  // whole words only, so "time" does not light up inside "Times"
+  const re = new RegExp('(?<![\\p{L}\\p{N}])(' + ws.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![\\p{L}\\p{N}])', 'giu');
   return h.replace(re, '<mark>$1</mark>');
 }
 
