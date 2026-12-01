@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Web Scraper</title>
+  <meta name="description" content="Type what you want to find. It searches the web, reads the pages and brings back the matching parts." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='27' cy='27' r='17' fill='none' stroke='%237c5cff' stroke-width='7'/%3E%3Cpath d='M40 40l16 16' stroke='%237c5cff' stroke-width='8' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="27" cy="27" r="17" fill="none" stroke="currentColor" stroke-width="7"/><path d="M40 40l16 16" stroke="currentColor" stroke-width="8" stroke-linecap="round"/></svg>
+      <span>Web Scraper</span>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="search" role="tab">Search</button>
+      <button class="tab" data-tab="rules" role="tab">Site rules</button>
+      <button class="tab" data-tab="help" role="tab">How to ask</button>
+    </nav>
+    <div class="top-actions">
+      <button id="themeBtn" class="icon-btn" title="Light / dark">◐</button>
+      <button id="settingsBtn" class="icon-btn" title="Settings">⚙</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- SEARCH -->
+    <section id="tab-search" class="panel active">
+      <form id="searchForm" class="card form">
+        <label class="big-label" for="q">What do you want to find?</label>
+        <div class="q-row">
+          <input id="q" name="query" type="text" autocomplete="off" placeholder="e.g. Samsung Galaxy S24 Ultra price in Bangladesh" />
+          <button id="goBtn" class="primary" type="submit">Find</button>
+        </div>
+        <div class="examples" id="examples"></div>
+
+        <details class="more" id="moreOpts">
+          <summary>More options</summary>
+          <div class="grid">
+            <label>Only these sites <small>(comma separated, optional)</small>
+              <input id="sites" type="text" placeholder="gsmarena.com, daraz.com.bd" />
+            </label>
+            <label>Must include these words <small>(optional)</small>
+              <input id="must" type="text" placeholder="price, 256GB" />
+            </label>
+            <label>Leave out pages with <small>(optional)</small>
+              <input id="exclude" type="text" placeholder="used, rumor" />
+            </label>
+            <label>How many pages to read
+              <select id="maxPages">
+                <option>3</option><option>4</option><option>5</option><option selected>6</option><option>8</option><option>10</option><option>12</option>
+              </select>
+            </label>
+            <label class="wide">Read these links directly <small>(one per line, optional — skips the search)</small>
+              <textarea id="urls" rows="2" placeholder="https://example.com/some-page"></textarea>
+            </label>
+          </div>
+        </details>
+      </form>
+
+      <div id="status" class="status hidden"></div>
+      <div id="results"></div>
+
+      <div id="recentWrap" class="card recent hidden">
+        <div class="row-head"><h3>Recent searches</h3><button class="link" id="clearRecent">Clear</button></div>
+        <div id="recent"></div>
+      </div>
+    </section>
+
+    <!-- RULES -->
+    <section id="tab-rules" class="panel">
+      <div class="card">
+        <h2>Teach it a site</h2>
+        <p class="muted">A rule tells the scraper exactly which parts to pick from one website (for example the product name and price). Next time a result comes from that site, those parts appear in a neat table. Rules are saved in this browser.</p>
+
+        <div class="grid">
+          <label class="wide">1. Paste one page from the site
+            <div class="q-row">
+              <input id="inspectUrl" type="url" placeholder="https://www.example.com/product/123" />
+              <button id="inspectBtn" class="secondary" type="button">Look at page</button>
+            </div>
+          </label>
+        </div>
+        <div id="inspectStatus" class="status hidden"></div>
+        <div id="suggestions" class="hidden">
+          <h3>2. Click the parts you want</h3>
+          <p class="muted small">Each chip is a part of the page with an example of what it holds. Click to add it as a field, then rename the field.</p>
+          <div id="suggestFields" class="chips"></div>
+          <div id="suggestListsWrap" class="hidden">
+            <h4>Is this a page with many items (like a product list)?</h4>
+            <p class="muted small">Pick the box that repeats for each item. Then the fields are read inside every box, one row per item.</p>
+            <div id="suggestLists" class="chips"></div>
+          </div>
+        </div>
+
+        <div id="ruleEditor" class="rule-editor">
+          <h3>3. The rule</h3>
+          <div class="grid">
+            <label>Website (domain)
+              <input id="ruleDomain" type="text" placeholder="example.com" />
+            </label>
+            <label>Repeating item box <small>(only for list pages)</small>
+              <input id="ruleList" type="text" placeholder=".product-card" />
+            </label>
+          </div>
+          <table class="fields-table">
+            <thead><tr><th>Field name</th><th>Where on the page (CSS selector)</th><th>Read</th><th>All</th><th></th></tr></thead>
+            <tbody id="ruleFields"></tbody>
+          </table>
+          <div class="btn-row">
+            <button id="addField" class="secondary" type="button">+ Add field</button>
+            <button id="testRule" class="secondary" type="button">Test on the page</button>
+            <button id="saveRule" class="primary" type="button">Save rule</button>
+          </div>
+          <div id="testOut"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-head"><h2>Saved rules</h2>
+          <div class="btn-row">
+            <button id="exportRules" class="link" type="button">Export</button>
+            <label class="link file-link">Import<input id="importRules" type="file" accept="application/json" hidden /></label>
+          </div>
+        </div>
+        <div id="savedRules"></div>
+      </div>
+    </section>
+
+    <!-- HELP -->
+    <section id="tab-help" class="panel">
+      <div class="card prose">
+        <h2>How to tell it exactly what to find</h2>
+        <p>The scraper has no AI. It searches, reads the pages, and keeps the sentences that contain <b>your words</b>. So the words you type are everything. Write them the way the answer would be written on a page.</p>
+        <h3>1. Name the thing, then what you want about it</h3>
+        <ul>
+          <li><b>Good:</b> <code>Galaxy S24 Ultra battery capacity mAh</code></li>
+          <li><b>Weak:</b> <code>tell me about the phone</code> (no thing named, no detail named)</li>
+        </ul>
+        <h3>2. Use the words the answer contains</h3>
+        <ul>
+          <li>Want a price? Add <code>price</code> and the currency: <code>iPhone 16 price BDT</code></li>
+          <li>Want a date? Add <code>date</code>, <code>released</code> or <code>deadline</code>.</li>
+          <li>Want steps? Add <code>how to</code> or <code>steps</code>.</li>
+        </ul>
+        <h3>3. Use the extra boxes when results drift</h3>
+        <ul>
+          <li><b>Only these sites</b> — keeps it to sites you trust, e.g. <code>gsmarena.com</code>.</li>
+          <li><b>Must include</b> — a page without these words is dropped, e.g. <code>256GB</code>.</li>
+          <li><b>Leave out</b> — drops pages with words you don't want, e.g. <code>used</code>.</li>
+          <li><b>Read these links</b> — when you already know the page, paste it and skip the search.</li>
+        </ul>
+        <h3>4. For sites you use again and again, add a rule</h3>
+        <p>Open <b>Site rules</b>, paste one page from that site, click the parts you want (title, price, date...), and save. From then on, every result from that site shows those exact parts in a table you can download.</p>
+        <h3>Good to know</h3>
+        <ul>
+          <li>It skips pages a site asks bots not to read (robots.txt), and tells you when a site blocks it.</li>
+          <li>Some sites only show content with JavaScript; those may come back empty.</li>
+          <li>The summary is made only of real sentences from the pages, with a link to each one. Nothing is invented.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="settings">
+    <form method="dialog" class="card">
+      <h2>Settings</h2>
+      <label>Access key <small>(only if you set ACCESS_KEY on Vercel)</small>
+        <input id="accessKey" type="password" autocomplete="off" />
+      </label>
+      <div class="btn-row"><button class="primary" value="ok">Save</button></div>
+    </form>
+  </dialog>
+
+  <script src="/app.js"></script>
+</body>
+</html>
