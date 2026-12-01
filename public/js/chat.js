@@ -1,0 +1,313 @@
+// The chat view: an empty start screen with a big box, or a conversation.
+import { $, $$, esc, api, settings, chats, uid, buildRequest, slimResult, listOf, toast, store } from './core.js';
+import { icon } from './icons.js';
+import { renderResult, resultSummary } from './results.js';
+import { listen, isListening, voiceSupported, translate } from './voice.js';
+
+const MODES = {
+  auto: { label: 'Auto', icon: 'sparkle', hint: 'Picks answers, videos or links from your words' },
+  answers: { label: 'Answers', icon: 'fileText', hint: 'Facts and sentences from web pages' },
+  videos: { label: 'Videos', icon: 'video', hint: 'Videos from several sites. Say “YouTube” for YouTube only' },
+  links: { label: 'Links', icon: 'link', hint: 'Every link on pages, sorted by type' }
+};
+const PLACEHOLDER = { auto: 'Ask for anything: answers, videos or links', answers: 'e.g. Galaxy S24 Ultra price in Bangladesh', videos: 'e.g. Sajek Valley travel video', links: 'e.g. pdf links, or paste a page under Links' };
+const SUGGEST = ['Sajek Valley travel video', 'Galaxy S24 Ultra battery capacity', 'how to draw a cat YouTube'];
+const STAGES = ['Searching the web', 'Reading pages', 'Picking the best parts'];
+
+let chat = null;        // the open conversation
+let running = null;     // AbortController while a search runs
+let opts = null;        // options for this conversation (start from your defaults)
+let hooksRef = {};
+
+function defaults() {
+  const s = settings.all();
+  return { mode: s.mode, count: s.count, maxPages: s.maxPages, sources: s.sources.slice(), length: s.length, since: s.since, lang: s.lang, linkType: s.linkType, sameSite: s.sameSite, sites: '', mustWords: '', excludeWords: '', urls: '' };
+}
+
+export function mountChat(main, chatId, hooks = {}) {
+  hooksRef = hooks;
+  if (running) { running.abort(); running = null; }
+  chat = chatId ? chats.get(chatId) : null;
+  if (chatId && !chat) { location.hash = '#/'; return; }
+  opts = { ...defaults(), ...((chat && chat.opts) || {}) };
+  main.innerHTML = `<div class="chat ${chat ? 'has-turns' : 'empty'}">
+      <div class="thread" id="thread"></div>
+      <div class="dock">
+        <div class="hello"><h1>What do you want to find?</h1><p>Answers, videos or links from the web, in Bangla or English.</p></div>
+        ${composerHtml()}
+        <div class="suggest" id="suggest">${SUGGEST.map((s) => `<button class="sug">${esc(s)}</button>`).join('')}</div>
+        <p class="foot-note">Searches public web pages. Pages that ask bots to stay away are skipped.</p>
+      </div>
+    </div>`;
+  wireComposer(main);
+  $$('.sug', main).forEach((b) => (b.onclick = () => { const q = $('#q'); q.value = b.textContent; autosize(q); q.focus(); }));
+  if (chat) chat.turns.forEach((t) => drawTurn(t, false));
+  scrollDown(false);
+  setTimeout(() => $('#q') && $('#q').focus(), 50);
+}
+
+function composerHtml() {
+  return `<form class="composer" id="composer" autocomplete="off">
+    <div class="extra hidden" id="urlBox">
+      <div class="extra-head">${icon('link')}<span>Read these pages directly</span><button type="button" class="icon-btn sm" data-close="urlBox" aria-label="Close">${icon('x')}</button></div>
+      <textarea id="urls" class="input" rows="2" placeholder="https://example.com/page  (one per line)"></textarea>
+    </div>
+    <div class="tr-note hidden" id="trNote"></div>
+    <textarea id="q" rows="1" placeholder="${esc(PLACEHOLDER[opts.mode])}" aria-label="What do you want to find?"></textarea>
+    <div class="c-bar">
+      <div class="c-left">
+        <div class="menu-wrap">
+          <button type="button" class="pill-btn" id="modeBtn" aria-haspopup="menu">${icon(MODES[opts.mode].icon)}<span>${MODES[opts.mode].label}</span>${icon('chevronDown', 'chev')}</button>
+          <div class="menu" id="modeMenu" role="menu">${Object.entries(MODES).map(([k, m]) => `<button type="button" role="menuitemradio" data-mode="${k}" class="${k === opts.mode ? 'on' : ''}">${icon(m.icon)}<span><b>${m.label}</b><small>${esc(m.hint)}</small></span>${icon('check', 'tick')}</button>`).join('')}</div>
+        </div>
+        <button type="button" class="icon-btn" id="optBtn" title="Options" aria-label="Options">${icon('sliders')}</button>
+        <button type="button" class="icon-btn" id="urlBtn" title="Read pages you paste" aria-label="Read pages you paste">${icon('link')}</button>
+        <button type="button" class="icon-btn ${settings.get('translate') ? 'on' : ''}" id="trBtn" title="Auto-translate (${settings.get('trDir') === 'bn-en' ? 'বাংলা → English' : 'English → বাংলা'})" aria-pressed="${settings.get('translate')}" aria-label="Auto-translate">${icon('languages')}</button>
+      </div>
+      <div class="c-right">
+        <button type="button" class="icon-btn mic" id="micBtn" title="${voiceSupported ? 'Speak' : 'Voice works in Chrome and Edge'}" aria-label="Voice input">${icon('mic')}</button>
+        <button type="submit" class="send" id="sendBtn" aria-label="Search" disabled>${icon('arrowUp')}</button>
+      </div>
+    </div>
+    ${optionsPanel()}
+  </form>`;
+}
+
+function sel(id, label, options, value) {
+  return `<label class="field"><span>${label}</span><select class="input" id="${id}">${options.map(([v, t]) => `<option value="${v}" ${String(value) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+}
+function optionsPanel() {
+  const o = opts;
+  return `<div class="opt-panel hidden" id="optPanel">
+    <div class="opt-head"><b>Options for this chat</b><button type="button" class="icon-btn sm" data-close="optPanel" aria-label="Close">${icon('x')}</button></div>
+    <div class="opt-grid">
+      ${sel('o-count', 'How many results', [['auto', 'Auto (about 10)'], ['5', '5'], ['8', '8'], ['10', '10'], ['15', '15'], ['20', '20'], ['30', '30']], o.count)}
+      ${sel('o-pages', 'Pages to read', [[3, '3'], [4, '4'], [6, '6'], [8, '8'], [10, '10'], [12, '12']], o.maxPages)}
+      ${sel('o-length', 'Video length', [['any', 'Any'], ['short', 'Under 4 min'], ['medium', '4 to 20 min'], ['long', 'Over 20 min']], o.length)}
+      ${sel('o-since', 'Uploaded', [['any', 'Any time'], ['day', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year']], o.since)}
+      ${sel('o-lang', 'Video language', [['any', 'Any'], ['en', 'English'], ['bn', 'Bangla']], o.lang)}
+      ${sel('o-linktype', 'Link type', [['auto', 'From my words'], ['all', 'All'], ['pdf', 'PDF'], ['document', 'Documents'], ['image', 'Images'], ['video', 'Videos'], ['audio', 'Audio'], ['download', 'Downloads'], ['page', 'Web pages']], o.linkType)}
+    </div>
+    <div class="field"><span>Video sources</span><div class="checks">${[['youtube', 'YouTube'], ['dailymotion', 'Dailymotion'], ['commons', 'Wikimedia Commons'], ['web', 'Other websites']].map(([v, t]) => `<label class="check"><input type="checkbox" value="${v}" ${o.sources.includes(v) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></div>
+    <div class="opt-grid">
+      <label class="field"><span>Only these sites</span><input class="input" id="o-sites" value="${esc(o.sites)}" placeholder="gsmarena.com, daraz.com.bd"></label>
+      <label class="field"><span>Must include</span><input class="input" id="o-must" value="${esc(o.mustWords)}" placeholder="price, 256GB"></label>
+      <label class="field"><span>Leave out</span><input class="input" id="o-exclude" value="${esc(o.excludeWords)}" placeholder="used, rumor"></label>
+    </div>
+    <label class="check"><input type="checkbox" id="o-same" ${o.sameSite ? 'checked' : ''}><span>Links: only inside the same site</span></label>
+    <div class="opt-foot"><button type="button" class="btn ghost sm" id="optReset">Reset</button><button type="button" class="btn sm" id="optDefault">Use as my default</button></div>
+  </div>`;
+}
+
+function readOpts() {
+  const v = (id) => $('#' + id).value;
+  opts = {
+    ...opts,
+    count: v('o-count'), maxPages: Number(v('o-pages')), length: v('o-length'), since: v('o-since'), lang: v('o-lang'), linkType: v('o-linktype'),
+    sources: $$('#optPanel .checks input').filter((c) => c.checked).map((c) => c.value),
+    sites: v('o-sites'), mustWords: v('o-must'), excludeWords: v('o-exclude'), sameSite: $('#o-same').checked, urls: $('#urls').value
+  };
+  const changed = ['count', 'length', 'since', 'lang', 'linkType', 'sites', 'mustWords', 'excludeWords'].some((k) => String(opts[k]) !== String(defaults()[k])) || opts.sameSite;
+  $('#optBtn').classList.toggle('on', changed);
+}
+
+function autosize(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 220) + 'px'; updateSend(); }
+function updateSend() {
+  const btn = $('#sendBtn');
+  if (!btn) return;
+  if (running) { btn.disabled = false; btn.classList.add('stop'); btn.innerHTML = icon('stop'); btn.setAttribute('aria-label', 'Stop'); return; }
+  btn.classList.remove('stop'); btn.innerHTML = icon('arrowUp'); btn.setAttribute('aria-label', 'Search');
+  btn.disabled = !($('#q').value.trim() || $('#urls').value.trim());
+}
+
+function closePops(except) {
+  ['modeMenu', 'optPanel'].forEach((id) => { if (id !== except) { const el = $('#' + id); if (el) el.classList.remove('open'); if (el && id === 'optPanel') el.classList.add('hidden'); } });
+}
+
+function wireComposer(root) {
+  const q = $('#q', root);
+  q.addEventListener('input', () => { autosize(q); $('#trNote').classList.add('hidden'); delete q.dataset.keep; });
+  q.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && settings.get('sendOnEnter')) { e.preventDefault(); $('#composer').requestSubmit(); }
+  });
+  $('#urls').addEventListener('input', updateSend);
+  $('#modeBtn').onclick = (e) => { e.stopPropagation(); closePops('modeMenu'); $('#modeMenu').classList.toggle('open'); };
+  $$('#modeMenu [data-mode]').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
+  $('#optBtn').onclick = (e) => { e.stopPropagation(); const p = $('#optPanel'); const open = p.classList.contains('hidden'); closePops(); p.classList.toggle('hidden', !open); };
+  $('#urlBtn').onclick = () => { const b = $('#urlBox'); b.classList.toggle('hidden'); if (!b.classList.contains('hidden')) $('#urls').focus(); $('#urlBtn').classList.toggle('on', !b.classList.contains('hidden')); };
+  $$('[data-close]', root).forEach((b) => (b.onclick = () => { $('#' + b.dataset.close).classList.add('hidden'); if (b.dataset.close === 'urlBox') $('#urlBtn').classList.toggle('on', !!$('#urls').value.trim()); }));
+  $('#optPanel').addEventListener('change', readOpts);
+  $('#optPanel').addEventListener('input', readOpts);
+  $('#optPanel').addEventListener('click', (e) => e.stopPropagation());
+  $('#optReset').onclick = () => { const mode = opts.mode; opts = { ...defaults(), mode }; $('#optPanel').outerHTML = optionsPanel(); wireComposer.rebindOpts(); $('#optPanel').classList.remove('hidden'); readOpts(); };
+  $('#optDefault').onclick = () => {
+    readOpts();
+    ['count', 'maxPages', 'length', 'since', 'lang', 'linkType', 'sameSite'].forEach((k) => settings.set(k, opts[k]));
+    settings.set('sources', opts.sources);
+    toast('Saved as your default');
+  };
+  $('#trBtn').onclick = async () => {
+    const on = !settings.get('translate');
+    settings.set('translate', on);
+    $('#trBtn').classList.toggle('on', on);
+    $('#trBtn').setAttribute('aria-pressed', on);
+    toast(on ? 'Auto-translate on: ' + (settings.get('trDir') === 'bn-en' ? 'বাংলা → English' : 'English → বাংলা') : 'Auto-translate off');
+    if (on && q.value.trim()) await translateBox();
+  };
+  $('#micBtn').onclick = voice;
+  $('#composer').addEventListener('submit', (e) => { e.preventDefault(); if (running) { running.abort(); return; } send(); });
+  document.addEventListener('click', onDocClick);
+  updateSend();
+}
+wireComposer.rebindOpts = () => {
+  $('#optPanel').addEventListener('change', readOpts);
+  $('#optPanel').addEventListener('input', readOpts);
+  $('#optPanel').addEventListener('click', (e) => e.stopPropagation());
+  $$('#optPanel [data-close]').forEach((b) => (b.onclick = () => $('#optPanel').classList.add('hidden')));
+  $('#optReset').onclick = () => { const mode = opts.mode; opts = { ...defaults(), mode }; $('#optPanel').outerHTML = optionsPanel(); wireComposer.rebindOpts(); $('#optPanel').classList.remove('hidden'); readOpts(); };
+  $('#optDefault').onclick = () => { readOpts(); ['count', 'maxPages', 'length', 'since', 'lang', 'linkType', 'sameSite'].forEach((k) => settings.set(k, opts[k])); settings.set('sources', opts.sources); toast('Saved as your default'); };
+};
+function onDocClick(e) {
+  if (!document.body.contains($('#composer'))) { document.removeEventListener('click', onDocClick); return; }
+  if (!e.target.closest('.menu-wrap')) $('#modeMenu').classList.remove('open');
+  if (!e.target.closest('#optPanel') && !e.target.closest('#optBtn')) $('#optPanel').classList.add('hidden');
+}
+
+function setMode(m) {
+  opts.mode = m;
+  $('#modeBtn').innerHTML = `${icon(MODES[m].icon)}<span>${MODES[m].label}</span>${icon('chevronDown', 'chev')}`;
+  $$('#modeMenu [data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+  $('#modeMenu').classList.remove('open');
+  $('#q').placeholder = PLACEHOLDER[m];
+  if (m === 'links') { $('#urlBox').classList.remove('hidden'); $('#urlBtn').classList.add('on'); }
+  $('#q').focus();
+}
+
+async function voice() {
+  const btn = $('#micBtn');
+  if (isListening()) { listen(); return; }
+  if (!voiceSupported) { toast('Voice input works in Chrome and Edge.', 'err'); return; }
+  const q = $('#q');
+  const before = q.value;
+  btn.classList.add('live');
+  q.placeholder = settings.get('voiceLang').startsWith('bn') ? 'বলুন… (Listening)' : 'Listening…';
+  try {
+    const text = await listen((t) => { q.value = (before ? before + ' ' : '') + t; autosize(q); });
+    if (text) {
+      q.value = (before ? before + ' ' : '') + text;
+      autosize(q);
+      if (settings.get('translate')) await translateBox();
+      // only searches by itself when you switched that on in Settings
+      if (settings.get('voiceAutoSend') && q.value.trim()) $('#composer').requestSubmit();
+      else q.focus();
+    }
+  } catch (err) {
+    toast(err.message, 'err');
+  } finally {
+    btn.classList.remove('live');
+    q.placeholder = PLACEHOLDER[opts.mode];
+  }
+}
+
+async function translateBox() {
+  const q = $('#q');
+  const orig = q.value.trim();
+  if (!orig) return;
+  const note = $('#trNote');
+  note.classList.remove('hidden');
+  note.innerHTML = `${icon('languages')}<span>Translating…</span>`;
+  try {
+    const r = await translate(orig);
+    if (!r) { note.classList.add('hidden'); return; }
+    q.value = r.text;
+    autosize(q);
+    note.innerHTML = `${icon('languages')}<span>Translated from “${esc(orig)}”</span><button type="button" class="link-btn" id="trUndo">Use original</button>`;
+    $('#trUndo').onclick = () => { q.value = orig; q.dataset.keep = '1'; autosize(q); note.classList.add('hidden'); q.focus(); };
+  } catch (err) {
+    note.innerHTML = `${icon('alert')}<span>${esc(err.message)}</span>`;
+  }
+}
+
+// ---------- sending ----------
+async function send() {
+  const q = $('#q');
+  readOpts();
+  if (settings.get('translate') && !q.dataset.keep && q.value.trim()) await translateBox();
+  const text = q.value.trim();
+  const urls = listOf(opts.urls);
+  if (!text && !urls.length) return;
+
+  const base = {
+    mode: opts.mode, count: opts.count, maxPages: opts.maxPages, sources: opts.sources, length: opts.length, since: opts.since, lang: opts.lang,
+    linkType: opts.linkType === 'auto' ? undefined : opts.linkType, sameSite: opts.sameSite,
+    sites: listOf(opts.sites), mustWords: listOf(opts.mustWords), excludeWords: listOf(opts.excludeWords), urls,
+    rules: store.get('siteRules', {})
+  };
+  const { body, applied } = buildRequest(text, base);
+
+  if (!chat) {
+    chat = { id: uid(), title: (text || urls[0] || 'New search').slice(0, 70), created: Date.now(), updated: Date.now(), pinned: false, turns: [] };
+    history.replaceState(null, '', '#/c/' + chat.id);
+    $('.chat').classList.replace('empty', 'has-turns');
+  }
+  const turn = { id: uid(), text: text || urls.join(', '), mode: body.mode, applied, at: Date.now(), result: null };
+  chat.turns.push(turn);
+  chat.opts = { ...opts, urls: '' };
+  q.value = ''; delete q.dataset.keep; autosize(q);
+  $('#trNote').classList.add('hidden');
+  $('#urls').value = ''; $('#urlBox').classList.add('hidden'); $('#urlBtn').classList.remove('on');
+  const el = drawTurn(turn, true);
+  scrollDown(true);
+
+  running = new AbortController();
+  updateSend();
+  const stageEl = $('.stage-text', el);
+  let s = 0;
+  const timer = setInterval(() => { s = Math.min(s + 1, STAGES.length - 1); if (stageEl) stageEl.textContent = STAGES[s] + '…'; }, 6000);
+  try {
+    const d = await api('/api/search', body, running.signal);
+    turn.result = slimResult(d);
+  } catch (err) {
+    turn.result = { error: err.name === 'AbortError' ? 'Stopped.' : err.message };
+  } finally {
+    clearInterval(timer);
+    running = null;
+    updateSend();
+  }
+  chat.updated = Date.now();
+  chats.put(chat);
+  fillTurn(el, turn);
+  if (hooksRef.onChange) hooksRef.onChange(chat.id);
+}
+
+function drawTurn(t, loading) {
+  const wrap = document.createElement('section');
+  wrap.className = 'turn';
+  wrap.dataset.id = t.id;
+  const tags = [t.mode && t.mode !== 'auto' ? MODES[t.mode] && MODES[t.mode].label : '', ...(t.applied || [])].filter(Boolean);
+  wrap.innerHTML = `<div class="you"><div class="bubble">${esc(t.text)}</div>${tags.length ? `<div class="tags">${tags.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}</div>
+    <div class="bot"><div class="avatar">${icon('logo')}</div><div class="bot-body"></div></div>`;
+  $('#thread').appendChild(wrap);
+  if (loading) {
+    $('.bot-body', wrap).innerHTML = `<div class="working"><span class="pulse"></span><span class="stage-text">${STAGES[0]}…</span></div>
+      <div class="skel"><i></i><i></i><i class="short"></i></div>`;
+  } else fillTurn(wrap, t);
+  return wrap;
+}
+
+function fillTurn(wrap, t) {
+  const body = $('.bot-body', wrap);
+  body.classList.add('fade-in');
+  renderResult(body, t.result, { onMakeRule: (url) => hooksRef.onMakeRule && hooksRef.onMakeRule(url) });
+  const tag = resultSummary(t.result);
+  if (tag && t.result && !t.result.error) body.insertAdjacentHTML('afterbegin', `<div class="bot-title">${esc(tag)}</div>`);
+}
+
+function scrollDown(smooth) {
+  const th = $('#thread');
+  if (!th) return;
+  const last = th.lastElementChild;
+  if (last) last.scrollIntoView({ behavior: smooth && settings.get('animations') ? 'smooth' : 'auto', block: 'start' });
+}
+
+export function stopChat() { if (running) running.abort(); }

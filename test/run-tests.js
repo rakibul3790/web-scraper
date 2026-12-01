@@ -316,6 +316,21 @@ test('videos that miss the main topic word are dropped when enough match', async
   assert.ok(r.videos.every((v) => v.title.startsWith('Sajek')));
 });
 
+test('favourite sites go first and hidden sites are removed', () => {
+  const { applySitePrefs } = require('../lib/run');
+  const vids = { mode: 'videos', videos: [
+    { url: 'https://a.com/v1', title: 'a' }, { url: 'https://www.fav.com/v2', title: 'fav' }, { url: 'https://bad.com/v3', title: 'bad' },
+    { url: 'https://x.com/v4', foundOn: 'https://bad.com/page', title: 'found on bad' }
+  ], stats: { videos: 4 } };
+  const v = applySitePrefs(vids, ['fav.com'], ['bad.com']);
+  assert.deepStrictEqual(v.videos.map((x) => x.title), ['fav', 'a']);
+  const links = { mode: 'links', links: [{ url: 'https://a.com/1' }, { url: 'https://sub.bad.com/2' }, { url: 'https://fav.com/3' }], pages: [] };
+  const l = applySitePrefs(links, ['fav.com'], ['bad.com']);
+  assert.deepStrictEqual(l.links.map((x) => x.url), ['https://fav.com/3', 'https://a.com/1']);
+  const same = applySitePrefs({ mode: 'links', links: [{ url: 'https://a.com/1' }], pages: [] }, [], []);
+  assert.strictEqual(same.links.length, 1);
+});
+
 (async () => {
   let failed = 0;
   for (const t of tests) {

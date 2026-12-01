@@ -28,6 +28,15 @@ No AI and no paid API. It is plain code: a free web search, a page reader, and k
 
 **On Vercel vs your computer:** big search engines usually block cloud servers, so on Vercel YouTube results can come back empty while Dailymotion and Wikimedia Commons still work. On your own computer (`npm start`) YouTube usually works too. For YouTube on Vercel, add a free `YOUTUBE_API_KEY` (Google Cloud → YouTube Data API v3) in the Vercel project's environment variables; it is optional.
 
+## Chat, Teach, Memory and Settings
+
+- **Chat:** type in the big box and press Enter (Shift + Enter for a new line). Pick Auto, Answers, Videos or Links from the mode button. Each search stays in the chat, so you can ask again below. Recent chats are in the side bar; the ⋯ next to a chat renames, pins or deletes it.
+- **Voice:** the mic only types what you say into the box. It searches by itself only if you switch on *Search as soon as I stop talking* in Settings → Voice & translate.
+- **Teach:** make rules like “when I say *phone price*, search only gsmarena.com and daraz.com.bd”. Use `{rest}` for the other words you said. *Try it* shows which rule would run.
+- **Memory** (Settings → Memory): favourite sites (shown first), sites to hide, words to always leave out, your place (added to price and shop searches), shortcuts like `s24 = Samsung Galaxy S24 Ultra`, and notes. You can add, edit, switch off and delete each one.
+- **Settings:** theme, text size, animations, search defaults, video sources, translation, site rules, data export and import.
+- Everything is kept in your browser (localStorage). Nothing goes to a database. Use Settings → Data & privacy → Export to keep a copy.
+
 ## How to ask so it finds the right thing
 
 The scraper keeps the sentences that contain **your words**, so write the words the answer itself would contain.
@@ -74,12 +83,13 @@ The tests use a small fake internet in `test/fixtures`, so they need no network.
 - It asks several free search engines at once (DuckDuckGo, Bing, Yahoo, Mojeek, Marginalia, Wikipedia) and keeps only results that fit your words. Most big engines block cloud servers like Vercel, so online the results come mainly from Marginalia and Wikipedia, which are small. Running it on your own computer (`npm start`) usually gets the big engines too. You can also paste links in *Read these links*.
 - Sites that only show their content with JavaScript may come back empty.
 - Some sites block automatic reading; the result list says so for each page.
-- Rules are saved in your browser. Use *Export* to keep a copy or move them to another device.
+- Chats, memory, taught rules and site rules are saved in your browser. Use *Export* in Settings to keep a copy or move them to another device.
 
 ## Project layout
 
 ```
-public/        the web page (index.html, app.js, style.css)
+public/        the web page: index.html, css/app.css, js/ (app, chat, teach, settings, results, voice, core, icons)
+api/status.js  GET /api/status — tells the page if a YouTube key or access key is set
 api/search.js  POST /api/search  — search + read pages + rank
 api/inspect.js POST /api/inspect — look at one page, suggest parts for a rule, test a rule
 lib/search.js  free web search (several engines at once, junk filtered out)
