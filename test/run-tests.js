@@ -111,6 +111,15 @@ test('Wikipedia results are read', () => {
   assert.strictEqual(r[0].snippet, 'Sajek is a union');
 });
 
+test('Yahoo results are read and unwrapped', () => {
+  const { parseYahoo } = require('../lib/search');
+  const html = '<div class="dd algo algo-sr"><div class="compTitle"><h3 class="title"><a href="https://r.search.yahoo.com/_ylt=x;_ylu=y/RV=2/RE=1/RO=10/RU=https%3a%2f%2fwww.travel.test%2fsajek-valley%2f/RK=2/RS=abc-"><span class="d-ib">www.travel.test › sajek</span>Sajek Valley travel guide</a></h3></div><div class="compText"><p>Best time to visit Sajek is October to March.</p></div></div>';
+  const r = parseYahoo(html);
+  assert.strictEqual(r[0].url, 'https://www.travel.test/sajek-valley/');
+  assert.strictEqual(r[0].title, 'Sajek Valley travel guide');
+  assert.ok(r[0].snippet.includes('October'));
+});
+
 test('site filter keeps only that site', async () => {
   clearRobotsCache();
   const { fetchImpl, calls } = fakeInternet();
