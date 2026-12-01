@@ -338,6 +338,8 @@ test('favourite sites go first and hidden sites are removed', () => {
 
 test('page preview, tables and watch values', () => {
   const { pagePreview, pageTables, watchValue } = require('../lib/page');
+  const wiki = pageTables('<table><tr><th><style>.x{y:z}</style>Area</th><th>Size</th></tr><tr><td>Dhaka<sup class="reference">[8]</sup></td><td>5</td></tr></table><table class="navbox"><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>');
+  assert.deepStrictEqual(wiki.map((t) => t.rows), [[['Area', 'Size'], ['Dhaka', '5']]]);
   const html = `<html><head><title>Phone shop</title><meta name="description" content="Best phones">
     <script type="application/ld+json">{"@type":"Product","name":"S24","offers":{"price":"145000","priceCurrency":"BDT"}}</script></head>
     <body><nav>Home</nav><main><h1>Galaxy S24 Ultra</h1><p>The Galaxy S24 Ultra is a large phone with a titanium frame and a built in pen for notes.</p>
