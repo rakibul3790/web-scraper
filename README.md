@@ -60,7 +60,7 @@ The tests use a small fake internet in `test/fixtures`, so they need no network.
 
 ## Good to know
 
-- The free search engines (DuckDuckGo, then Bing, then Mojeek as backups) sometimes block requests from cloud servers for a while. If a search comes back empty, try again later, change the words, or paste links in *Read these links*.
+- It asks several free search engines at once (DuckDuckGo, Bing, Yahoo, Mojeek, Marginalia, Wikipedia) and keeps only results that fit your words. Most big engines block cloud servers like Vercel, so online the results come mainly from Marginalia and Wikipedia, which are small. Running it on your own computer (`npm start`) usually gets the big engines too. You can also paste links in *Read these links*.
 - Sites that only show their content with JavaScript may come back empty.
 - Some sites block automatic reading; the result list says so for each page.
 - Rules are saved in your browser. Use *Export* to keep a copy or move them to another device.
@@ -71,7 +71,7 @@ The tests use a small fake internet in `test/fixtures`, so they need no network.
 public/        the web page (index.html, app.js, style.css)
 api/search.js  POST /api/search  — search + read pages + rank
 api/inspect.js POST /api/inspect — look at one page, suggest parts for a rule, test a rule
-lib/search.js  free web search (DuckDuckGo → Bing → Mojeek)
+lib/search.js  free web search (several engines at once, junk filtered out)
 lib/extract.js page reader: clean text, automatic details, site rules, suggestions
 lib/rank.js    keyword ranking and the extractive summary
 lib/robots.js  robots.txt check

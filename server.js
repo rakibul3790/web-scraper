@@ -9,8 +9,7 @@ const path = require('path');
 
 const routes = {
   '/api/search': require('./api/search'),
-  '/api/inspect': require('./api/inspect'),
-  '/api/debug-engines': require('./api/debug-engines')
+  '/api/inspect': require('./api/inspect')
 };
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.ico': 'image/x-icon', '.png': 'image/png' };
