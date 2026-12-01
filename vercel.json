@@ -1,4 +1,5 @@
 {
+  "regions": ["sin1"],
   "functions": {
     "api/search.js": { "maxDuration": 60 },
     "api/inspect.js": { "maxDuration": 30 }
