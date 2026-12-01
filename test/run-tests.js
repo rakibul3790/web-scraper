@@ -63,7 +63,7 @@ test('full run: search, robots, blocked, facts, ranking, summary', async () => {
   const { fetchImpl } = fakeInternet();
   const d = await runScrape({ query: 'Galaxy S24 Ultra price in Bangladesh', maxPages: 8 }, { fetchImpl });
   const byUrl = Object.fromEntries(d.pages.map((p) => [p.url, p]));
-  assert.strictEqual(d.searches[0].engine, 'DuckDuckGo');
+  assert.ok(/DuckDuckGo/.test(d.searches[0].engine));
   assert.ok(!byUrl['https://phones.test/doc.pdf'], 'pdf skipped');
   assert.strictEqual(byUrl['https://private.test/secret'].status, 'skipped', 'robots.txt respected');
   assert.strictEqual(byUrl['https://wall.test/page'].status, 'blocked');
@@ -85,8 +85,30 @@ test('falls back to Bing when DuckDuckGo blocks', async () => {
   clearRobotsCache();
   const { fetchImpl } = fakeInternet({ 'https://html.duckduckgo.com/html/': { status: 202, body: '<html><body><div class="anomaly-modal">captcha</div></body></html>' } });
   const d = await runScrape({ query: 'S24 Ultra battery', maxPages: 3 }, { fetchImpl });
-  assert.strictEqual(d.searches[0].engine, 'Bing');
+  assert.ok(/Bing/.test(d.searches[0].engine) && !/DuckDuckGo/.test(d.searches[0].engine), d.searches[0].engine);
   assert.ok(d.pages.some((p) => p.status === 'ok'));
+});
+
+test('engines that return off-topic junk are ignored', async () => {
+  clearRobotsCache();
+  const junk = '<ol><li class="b_algo"><h2><a href="https://www.bestbuy.com/">Best Buy official store</a></h2><p>Shop deals</p></li><li class="b_algo"><h2><a href="https://en.wikipedia.org/wiki/Best">Best - Wikipedia</a></h2><p>Best may refer to</p></li><li class="b_algo"><h2><a href="https://www.merriam-webster.com/dictionary/best">BEST Definition</a></h2><p>meaning</p></li></ol>';
+  const { fetchImpl } = fakeInternet({ 'https://html.duckduckgo.com/html/': { status: 202, body: 'anomaly-modal captcha' }, 'https://www.bing.com/search': { body: junk } });
+  const d = await runScrape({ query: 'best time to visit Sajek Valley', maxPages: 3 }, { fetchImpl });
+  assert.strictEqual(d.pages.length, 0, 'no junk pages read');
+  assert.ok(d.searches[0].tried.some((t) => t.engine === 'Bing' && /ignored/.test(t.note)));
+  assert.ok(d.warnings.length);
+});
+
+test('Bing answering a different query is ignored', () => {
+  const { bingUsedQuery } = require('../lib/search');
+  assert.strictEqual(bingUsedQuery('<input id="sb_form_q" name="q" value="best &amp; more">'), 'best & more');
+});
+
+test('Wikipedia results are read', () => {
+  const { parseWikipedia } = require('../lib/search');
+  const r = parseWikipedia(JSON.stringify({ query: { search: [{ title: 'Sajek Valley', snippet: '<span>Sajek</span> is a union' }] } }), 'en');
+  assert.strictEqual(r[0].url, 'https://en.wikipedia.org/wiki/Sajek_Valley');
+  assert.strictEqual(r[0].snippet, 'Sajek is a union');
 });
 
 test('site filter keeps only that site', async () => {
