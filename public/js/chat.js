@@ -4,27 +4,41 @@ import { icon } from './icons.js';
 import { renderResult, resultSummary } from './results.js';
 import { listen, isListening, voiceSupported, translate } from './voice.js';
 import { suggestNames, recentNames } from './names.js';
+import { detectRefine, applyRefine } from './refine.js';
 
 const MODES = {
   auto: { label: 'Auto', icon: 'sparkle', hint: 'Picks answers, videos or links from your words' },
   answers: { label: 'Answers', icon: 'fileText', hint: 'Facts and sentences from web pages' },
   videos: { label: 'Videos', icon: 'video', hint: 'Videos from several sites. Say “YouTube” for YouTube only' },
-  links: { label: 'Links', icon: 'link', hint: 'Every link on pages, sorted by type' }
+  links: { label: 'Links', icon: 'link', hint: 'Every link on pages, sorted by type' },
+  watch: { label: 'Watch online', icon: 'tv', hint: 'Episodes and films: pages with a player, and videos' },
+  news: { label: 'News', icon: 'newspaper', hint: 'Latest stories in Bangla and English, same story grouped' },
+  images: { label: 'Pictures', icon: 'image', hint: 'A grid of pictures you can download' },
+  compare: { label: 'Compare', icon: 'scale', hint: 'Type “A vs B” to see them side by side' }
 };
-const PLACEHOLDER = { auto: 'Ask for anything: answers, videos or links', answers: 'e.g. Galaxy S24 Ultra price in Bangladesh', videos: 'e.g. Sajek Valley travel video', links: 'e.g. pdf links, or paste a page under Links' };
+const PLACEHOLDER = { auto: 'Ask for anything: answers, videos, news or pictures', answers: 'e.g. Galaxy S24 Ultra price in Bangladesh', videos: 'e.g. Sajek Valley travel video', links: 'e.g. pdf links, or paste a page under Links', watch: 'e.g. Naruto Shippuden episode 112', news: 'e.g. Bangladesh cricket news', images: 'e.g. Sajek Valley photos', compare: 'e.g. Messi vs Ronaldo' };
 const SUGGEST = [
   { q: 'Sajek Valley travel video', t: 'Travel videos', d: 'Sajek Valley trips from several sites', ic: 'video', c: 'c1' },
   { q: 'Galaxy S24 Ultra battery capacity', t: 'Quick facts', d: 'Phone specs read from web pages', ic: 'fileText', c: 'c2' },
   { q: 'how to draw a cat YouTube', t: 'Learn something', d: 'Step by step drawing videos', ic: 'bookOpen', c: 'c3' },
-  { q: 'Galaxy S24 Ultra price in Bangladesh', t: 'Prices', d: 'What shops are asking right now', ic: 'tag', c: 'c4' }
+  { q: 'Galaxy S24 Ultra price in Bangladesh', t: 'Prices', d: 'What shops are asking right now', ic: 'tag', c: 'c4' },
+  { q: 'Naruto Shippuden episode 112', t: 'Watch an episode', d: 'Pages with a player for that episode', ic: 'tv', c: 'c1' },
+  { q: 'Messi vs Ronaldo', t: 'Compare', d: 'Two side by side in one table', ic: 'scale', c: 'c2' },
+  { q: 'Bangladesh cricket news', t: 'News', d: 'Latest stories, the same story grouped', ic: 'newspaper', c: 'c3' },
+  { q: 'Sajek Valley photos', t: 'Pictures', d: 'A grid you can download from', ic: 'image', c: 'c4' }
 ];
-const ROTATE = ['Ask for anything: answers, videos or links', 'Try “Sajek Valley travel video”', 'Type / for shortcuts like /video or /links', 'Try “Galaxy S24 Ultra price in Bangladesh”', 'Speak in Bangla or English'];
+const ROTATE = ['Ask for anything: answers, videos, news or pictures', 'Try “Naruto Shippuden episode 112”', 'Try “Messi vs Ronaldo”', 'After a search, type “only 2025” or “newest first”', 'Try “Sajek Valley travel video”', 'Type / for shortcuts like /video or /links', 'Try “Galaxy S24 Ultra price in Bangladesh”', 'Speak in Bangla or English'];
 const STAGES = ['Searching the web', 'Reading pages', 'Picking the best parts'];
 const COMMANDS = [
   { cmd: '/auto', label: 'Auto', hint: 'Pick answers, videos or links from your words', icon: 'sparkle', mode: 'auto' },
   { cmd: '/answers', label: 'Answers', hint: 'Facts and sentences from pages', icon: 'fileText', mode: 'answers' },
   { cmd: '/video', label: 'Videos', hint: 'Videos from several sites', icon: 'video', mode: 'videos' },
   { cmd: '/links', label: 'Links', hint: 'Every link on pages, sorted by type', icon: 'link', mode: 'links' },
+  { cmd: '/episode', label: 'Watch online', hint: 'Episodes and films with a player', icon: 'tv', mode: 'watch' },
+  { cmd: '/news', label: 'News', hint: 'Latest stories, same story grouped', icon: 'newspaper', mode: 'news' },
+  { cmd: '/images', label: 'Pictures', hint: 'A grid of pictures to download', icon: 'image', mode: 'images' },
+  { cmd: '/compare', label: 'Compare', hint: 'Type A vs B after it', icon: 'scale', mode: 'compare' },
+  { cmd: '/bulk', label: 'Bulk search', hint: 'Many searches or links into one file', icon: 'list', hash: '#/bulk' },
   { cmd: '/table', label: 'Get tables', hint: 'Paste a page link after it', icon: 'database', go: 'table' },
   { cmd: '/preview', label: 'Preview a page', hint: 'Paste a page link after it', icon: 'globe', go: 'preview' },
   { cmd: '/watch', label: 'Watch a page or price', hint: 'Paste a page link after it', icon: 'clock', go: 'watch' },
@@ -32,7 +46,7 @@ const COMMANDS = [
   { cmd: '/teach', label: 'Teach', hint: 'Open the Teach page', icon: 'graduation', hash: '#/teach' },
   { cmd: '/settings', label: 'Settings', hint: 'Open Settings', icon: 'settings', hash: '#/settings/general' }
 ];
-const ALIASES = { '/videos': '/video', '/v': '/video', '/a': '/answers', '/answer': '/answers', '/l': '/links', '/link': '/links', '/tables': '/table', '/t': '/table' };
+const ALIASES = { '/watchonline': '/episode', '/movie': '/episode', '/film': '/episode', '/image': '/images', '/pictures': '/images', '/photos': '/images', '/vs': '/compare', '/videos': '/video', '/v': '/video', '/a': '/answers', '/answer': '/answers', '/l': '/links', '/link': '/links', '/tables': '/table', '/t': '/table' };
 let rotTimer = null;
 
 function greeting() {
@@ -170,40 +184,57 @@ function composerHtml() {
   </form>`;
 }
 
-function sel(id, label, options, value) {
-  return `<label class="field"><span>${label}</span><select class="input" id="${id}">${options.map(([v, t]) => `<option value="${v}" ${String(value) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+function seg(id, options, value) {
+  return `<div class="seg" id="${id}" data-value="${esc(value)}" role="radiogroup">${options.map(([v, t]) => `<button type="button" role="radio" data-v="${esc(v)}" class="${String(value) === String(v) ? 'on' : ''}" aria-checked="${String(value) === String(v)}">${t}</button>`).join('')}</div>`;
 }
+function osec(ic, title, hint, body, id) {
+  return `<section class="osec" ${id ? `id="${id}"` : ''}><div class="osec-head"><span class="osec-ic">${icon(ic)}</span><div><b>${title}</b>${hint ? `<small>${hint}</small>` : ''}</div></div><div class="osec-body">${body}</div></section>`;
+}
+const sw = (id, on, label) => `<label class="sw"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span class="sw-track"><i></i></span><span class="sw-label">${label}</span></label>`;
 function optionsPanel() {
   const o = opts;
-  return `<div class="opt-panel hidden" id="optPanel">
-    <div class="opt-head"><b>Options for this chat</b><button type="button" class="icon-btn sm" data-close="optPanel" aria-label="Close">${icon('x')}</button></div>
-    <div class="opt-name">
-      <label class="field"><span>Only results about these names</span><input class="input" id="o-names" value="${esc((o.names || []).join(', '))}" placeholder="Lionel Messi, Shakib Al Hasan"></label>
-      <label class="check"><input type="checkbox" id="o-exact" ${o.exact ? 'checked' : ''}><span>Exact name: the words together, in this order</span></label>
-      <p class="opt-hint">Small spelling slips and Bangla spellings still match (Mesi, মেসি → Messi). Type -word in the box to leave a word out.</p>
+  return `<div class="opt-panel hidden" id="optPanel" role="dialog" aria-modal="true" aria-labelledby="optTitle">
+    <div class="opt-scrim" data-optclose></div>
+    <div class="opt-sheet">
+      <header class="opt-head">
+        <button type="button" class="icon-btn" data-optclose aria-label="Back">${icon('arrowLeft')}</button>
+        <div class="opt-title"><b id="optTitle">Search options</b><small>For this chat. Your defaults stay the same.</small></div>
+        <span class="opt-changed" id="optChanged"></span>
+      </header>
+      <div class="opt-body">
+        ${osec('user', 'Names', 'Keep only results about these people or things', `
+          <input class="input" id="o-names" value="${esc((o.names || []).join(', '))}" placeholder="Lionel Messi, Shakib Al Hasan">
+          ${sw('o-exact', o.exact, 'Exact name: the words together, in this order')}
+          <p class="opt-hint">Small slips and Bangla spellings still match (Mesi, মেসি → Messi).</p>`)}
+        ${osec('list', 'Results', '', `
+          <div class="ofield"><span>How many</span>${seg('o-count', [['auto', 'Auto'], ['5', '5'], ['10', '10'], ['15', '15'], ['20', '20'], ['30', '30']], o.count)}</div>
+          <div class="ofield"><span>Pages to read</span>${seg('o-pages', [[3, '3'], [4, '4'], [6, '6'], [8, '8'], [10, '10'], [12, '12']], o.maxPages)}</div>`)}
+        ${osec('clock', 'Date', 'Leave out older pages, videos and news', seg('o-since', [['any', 'Any time'], ['day', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year']], o.since))}
+        ${osec('video', 'Videos', '', `
+          <div class="ofield"><span>Length</span>${seg('o-length', [['any', 'Any'], ['short', 'Under 4 min'], ['medium', '4 to 20 min'], ['long', 'Over 20 min']], o.length)}</div>
+          <div class="ofield"><span>Language</span>${seg('o-lang', [['any', 'Any'], ['en', 'English'], ['bn', 'Bangla']], o.lang)}</div>
+          <div class="ofield"><span>Sources</span><div class="checks">${[['youtube', 'YouTube'], ['dailymotion', 'Dailymotion'], ['commons', 'Wikimedia Commons'], ['web', 'Other websites']].map(([v, t]) => `<label class="tchip"><input type="checkbox" value="${v}" ${o.sources.includes(v) ? 'checked' : ''}><span>${icon('check')}${t}</span></label>`).join('')}</div></div>`)}
+        ${osec('link', 'Links', '', `
+          <div class="ofield"><span>Type</span>${seg('o-linktype', [['auto', 'From my words'], ['all', 'All'], ['pdf', 'PDF'], ['document', 'Documents'], ['image', 'Images'], ['video', 'Videos'], ['audio', 'Audio'], ['download', 'Downloads'], ['page', 'Pages']], o.linkType)}</div>
+          ${sw('o-same', o.sameSite, 'Only links inside the same site')}`)}
+        ${osec('globe', 'Sites', '', `
+          <label class="ofield"><span>Only these sites</span><input class="input" id="o-sites" value="${esc(o.sites)}" placeholder="gsmarena.com, daraz.com.bd"></label>
+          <label class="ofield"><span>Block these sites</span><input class="input" id="o-block" value="${esc(o.blockSites || '')}" placeholder="pinterest.com, quora.com"></label>`)}
+        ${osec('filter', 'Words', 'Tip: type -word in the box to leave a word out', `
+          <label class="ofield"><span>Must include</span><input class="input" id="o-must" value="${esc(o.mustWords)}" placeholder="price, 256GB"></label>
+          <label class="ofield"><span>Leave out</span><input class="input" id="o-exclude" value="${esc(o.excludeWords)}" placeholder="used, rumor"></label>`)}
+      </div>
+      <footer class="opt-foot">
+        <button type="button" class="btn ghost sm" id="optReset">${icon('refresh')}<span>Reset</span></button>
+        <button type="button" class="btn ghost sm" id="optDefault">${icon('star')}<span>Use as default</span></button>
+        <button type="button" class="btn sm" data-optclose id="optDone">Done</button>
+      </footer>
     </div>
-    <div class="opt-grid">
-      ${sel('o-count', 'How many results', [['auto', 'Auto (about 10)'], ['5', '5'], ['8', '8'], ['10', '10'], ['15', '15'], ['20', '20'], ['30', '30']], o.count)}
-      ${sel('o-pages', 'Pages to read', [[3, '3'], [4, '4'], [6, '6'], [8, '8'], [10, '10'], [12, '12']], o.maxPages)}
-      ${sel('o-length', 'Video length', [['any', 'Any'], ['short', 'Under 4 min'], ['medium', '4 to 20 min'], ['long', 'Over 20 min']], o.length)}
-      ${sel('o-since', 'Date', [['any', 'Any time'], ['day', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year']], o.since)}
-      ${sel('o-lang', 'Video language', [['any', 'Any'], ['en', 'English'], ['bn', 'Bangla']], o.lang)}
-      ${sel('o-linktype', 'Link type', [['auto', 'From my words'], ['all', 'All'], ['pdf', 'PDF'], ['document', 'Documents'], ['image', 'Images'], ['video', 'Videos'], ['audio', 'Audio'], ['download', 'Downloads'], ['page', 'Web pages']], o.linkType)}
-    </div>
-    <div class="field"><span>Video sources</span><div class="checks">${[['youtube', 'YouTube'], ['dailymotion', 'Dailymotion'], ['commons', 'Wikimedia Commons'], ['web', 'Other websites']].map(([v, t]) => `<label class="check"><input type="checkbox" value="${v}" ${o.sources.includes(v) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></div>
-    <div class="opt-grid">
-      <label class="field"><span>Only these sites</span><input class="input" id="o-sites" value="${esc(o.sites)}" placeholder="gsmarena.com, daraz.com.bd"></label>
-      <label class="field"><span>Block these sites</span><input class="input" id="o-block" value="${esc(o.blockSites || '')}" placeholder="pinterest.com, quora.com"></label>
-      <label class="field"><span>Must include</span><input class="input" id="o-must" value="${esc(o.mustWords)}" placeholder="price, 256GB"></label>
-      <label class="field"><span>Leave out</span><input class="input" id="o-exclude" value="${esc(o.excludeWords)}" placeholder="used, rumor"></label>
-    </div>
-    <label class="check"><input type="checkbox" id="o-same" ${o.sameSite ? 'checked' : ''}><span>Links: only inside the same site</span></label>
-    <div class="opt-foot"><button type="button" class="btn ghost sm" id="optReset">Reset</button><button type="button" class="btn sm" id="optDefault">Use as my default</button></div>
   </div>`;
 }
 
 function readOpts() {
-  const v = (id) => $('#' + id).value;
+  const v = (id) => { const el = $('#' + id); return el.dataset.value != null ? el.dataset.value : el.value; };
   opts = {
     ...opts,
     count: v('o-count'), maxPages: Number(v('o-pages')), length: v('o-length'), since: v('o-since'), lang: v('o-lang'), linkType: v('o-linktype'),
@@ -211,11 +242,78 @@ function readOpts() {
     sites: v('o-sites'), blockSites: v('o-block'), mustWords: v('o-must'), excludeWords: v('o-exclude'), sameSite: $('#o-same').checked, urls: $('#urls').value,
     names: listOf(v('o-names')).slice(0, 5), exact: $('#o-exact').checked
   };
-  const changed = ['count', 'length', 'since', 'lang', 'linkType', 'sites', 'blockSites', 'mustWords', 'excludeWords'].some((k) => String(opts[k]) !== String(defaults()[k])) || opts.sameSite;
-  $('#optBtn').classList.toggle('on', changed);
+  const d = defaults();
+  const n = ['count', 'maxPages', 'length', 'since', 'lang', 'linkType', 'sites', 'blockSites', 'mustWords', 'excludeWords'].filter((k) => String(opts[k]) !== String(d[k])).length
+    + (opts.sameSite !== d.sameSite ? 1 : 0) + ((opts.names || []).length ? 1 : 0) + (opts.exact ? 1 : 0)
+    + (opts.sources.slice().sort().join() !== d.sources.slice().sort().join() ? 1 : 0);
+  $('#optBtn').classList.toggle('on', n > 0);
+  const c = $('#optChanged');
+  if (c) c.textContent = n ? `${n} changed` : '';
   const eb = $('#exactBtn');
   if (eb) { eb.classList.toggle('on', opts.exact); eb.setAttribute('aria-pressed', String(opts.exact)); }
   drawNameRow();
+}
+
+// ---------- the options sheet: open, close, phone back ----------
+function optsOpen() { const p = $('#optPanel'); return p && !p.classList.contains('hidden'); }
+function openOpts() {
+  const p = $('#optPanel');
+  if (!p || optsOpen()) return;
+  closePops('optPanel');
+  p.classList.remove('hidden');
+  document.body.classList.add('sheet-open');
+  history.pushState({ ...(history.state || {}), optSheet: true }, '');
+  window.addEventListener('popstate', onOptPop);
+  setTimeout(() => { const b = $('#optPanel .opt-head .icon-btn'); if (b) b.focus({ preventScroll: true }); }, 30);
+}
+function hideOpts() {
+  const p = $('#optPanel');
+  if (p) p.classList.add('hidden');
+  document.body.classList.remove('sheet-open');
+  window.removeEventListener('popstate', onOptPop);
+  const b = $('#optBtn');
+  if (b && document.activeElement && p && p.contains(document.activeElement)) b.focus({ preventScroll: true });
+}
+function closeOpts() {
+  if (!optsOpen()) return;
+  if (history.state && history.state.optSheet) history.back(); // popstate hides it
+  else hideOpts();
+}
+function onOptPop() { if (optsOpen()) hideOpts(); }
+function wireOpts() {
+  const p = $('#optPanel');
+  p.addEventListener('change', readOpts);
+  p.addEventListener('input', readOpts);
+  p.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const segBtn = e.target.closest('.seg [data-v]');
+    if (segBtn) {
+      const g = segBtn.parentElement;
+      g.dataset.value = segBtn.dataset.v;
+      $$('[data-v]', g).forEach((x) => { x.classList.toggle('on', x === segBtn); x.setAttribute('aria-checked', String(x === segBtn)); });
+      readOpts();
+    }
+    if (e.target.closest('[data-optclose]')) closeOpts();
+  });
+  p.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closeOpts(); } });
+  $('#optReset').onclick = () => {
+    const mode = opts.mode;
+    opts = { ...defaults(), mode };
+    const scroll = $('#optPanel .opt-body').scrollTop;
+    const wasOpen = optsOpen();
+    $('#optPanel').outerHTML = optionsPanel();
+    if (wasOpen) { $('#optPanel').classList.remove('hidden'); $('#optPanel .opt-body').scrollTop = scroll; }
+    wireOpts();
+    readOpts();
+    toast('Options reset');
+  };
+  $('#optDefault').onclick = () => {
+    readOpts();
+    ['count', 'maxPages', 'length', 'since', 'lang', 'linkType', 'sameSite'].forEach((k) => settings.set(k, opts[k]));
+    settings.set('sources', opts.sources);
+    toast('Saved as your default');
+    readOpts();
+  };
 }
 
 // ---------- name tags ----------
@@ -256,11 +354,16 @@ function updateSend() {
 }
 
 function closePops(except) {
-  ['modeMenu', 'optPanel'].forEach((id) => { if (id !== except) { const el = $('#' + id); if (el) el.classList.remove('open'); if (el && id === 'optPanel') el.classList.add('hidden'); } });
+  if (except !== 'modeMenu') { const m = $('#modeMenu'); if (m) m.classList.remove('open'); }
+  if (except !== 'optPanel') closeOpts();
 }
 
 function wireComposer(root) {
   const q = $('#q', root);
+  // the options sheet lives on <body> so nothing above it can clip it
+  const panel = $('#optPanel', root);
+  dropSheets(panel);
+  document.body.appendChild(panel);
   q.addEventListener('input', () => { autosize(q); $('#trNote').classList.add('hidden'); delete q.dataset.keep; cmdIndex = 0; drawCmdMenu(); });
   q.addEventListener('blur', () => setTimeout(() => $('#cmdMenu') && $('#cmdMenu').classList.remove('open'), 120));
   q.addEventListener('keydown', (e) => {
@@ -284,20 +387,11 @@ function wireComposer(root) {
   $('#urls').addEventListener('input', updateSend);
   $('#modeBtn').onclick = (e) => { e.stopPropagation(); closePops('modeMenu'); $('#modeMenu').classList.toggle('open'); };
   $$('#modeMenu [data-mode]').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
-  $('#optBtn').onclick = (e) => { e.stopPropagation(); const p = $('#optPanel'); const open = p.classList.contains('hidden'); closePops(); p.classList.toggle('hidden', !open); };
+  $('#optBtn').onclick = (e) => { e.stopPropagation(); if (optsOpen()) closeOpts(); else openOpts(); };
   $('#exactBtn').onclick = () => { setExact(!opts.exact); toast(opts.exact ? 'Exact name on: only results with the full name' : 'Exact name off'); };
   $('#urlBtn').onclick = () => { const b = $('#urlBox'); b.classList.toggle('hidden'); if (!b.classList.contains('hidden')) $('#urls').focus(); $('#urlBtn').classList.toggle('on', !b.classList.contains('hidden')); };
-  $$('[data-close]', root).forEach((b) => (b.onclick = () => { $('#' + b.dataset.close).classList.add('hidden'); if (b.dataset.close === 'urlBox') $('#urlBtn').classList.toggle('on', !!$('#urls').value.trim()); }));
-  $('#optPanel').addEventListener('change', readOpts);
-  $('#optPanel').addEventListener('input', readOpts);
-  $('#optPanel').addEventListener('click', (e) => e.stopPropagation());
-  $('#optReset').onclick = () => { const mode = opts.mode; opts = { ...defaults(), mode }; $('#optPanel').outerHTML = optionsPanel(); wireComposer.rebindOpts(); $('#optPanel').classList.remove('hidden'); readOpts(); };
-  $('#optDefault').onclick = () => {
-    readOpts();
-    ['count', 'maxPages', 'length', 'since', 'lang', 'linkType', 'sameSite'].forEach((k) => settings.set(k, opts[k]));
-    settings.set('sources', opts.sources);
-    toast('Saved as your default');
-  };
+  $$('#composer > .extra [data-close]', root).forEach((b) => (b.onclick = () => { $('#' + b.dataset.close).classList.add('hidden'); if (b.dataset.close === 'urlBox') $('#urlBtn').classList.toggle('on', !!$('#urls').value.trim()); }));
+  wireOpts();
   $('#trBtn').onclick = async () => {
     const on = !settings.get('translate');
     settings.set('translate', on);
@@ -312,18 +406,10 @@ function wireComposer(root) {
   updateSend();
   drawNameRow();
 }
-wireComposer.rebindOpts = () => {
-  $('#optPanel').addEventListener('change', readOpts);
-  $('#optPanel').addEventListener('input', readOpts);
-  $('#optPanel').addEventListener('click', (e) => e.stopPropagation());
-  $$('#optPanel [data-close]').forEach((b) => (b.onclick = () => $('#optPanel').classList.add('hidden')));
-  $('#optReset').onclick = () => { const mode = opts.mode; opts = { ...defaults(), mode }; $('#optPanel').outerHTML = optionsPanel(); wireComposer.rebindOpts(); $('#optPanel').classList.remove('hidden'); readOpts(); };
-  $('#optDefault').onclick = () => { readOpts(); ['count', 'maxPages', 'length', 'since', 'lang', 'linkType', 'sameSite'].forEach((k) => settings.set(k, opts[k])); settings.set('sources', opts.sources); toast('Saved as your default'); };
-};
+function dropSheets(keep) { $$('body > .opt-panel').forEach((x) => { if (x !== keep) x.parentNode.removeChild(x); }); }
 function onDocClick(e) {
-  if (!document.body.contains($('#composer'))) { document.removeEventListener('click', onDocClick); return; }
+  if (!document.body.contains($('#composer'))) { document.removeEventListener('click', onDocClick); window.removeEventListener('popstate', onOptPop); document.body.classList.remove('sheet-open'); dropSheets(null); return; }
   if (!e.target.closest('.menu-wrap')) $('#modeMenu').classList.remove('open');
-  if (!e.target.closest('#optPanel') && !e.target.closest('#optBtn')) $('#optPanel').classList.add('hidden');
 }
 
 function setMode(m) {
@@ -383,19 +469,28 @@ async function translateBox() {
 }
 
 // ---------- sending ----------
-async function send() {
+async function send(over = {}) {
   const q = $('#q');
   readOpts();
-  const cmd = runCommand(q.value.trim());
-  if (cmd && cmd.done) { if (!cmd.keep) { q.value = ''; autosize(q); } return; }
-  if (cmd && cmd.text) { q.value = cmd.text; readOpts(); }
-  if (settings.get('translate') && !q.dataset.keep && q.value.trim()) await translateBox();
-  const text = q.value.trim();
-  const urls = listOf(opts.urls);
+  if (!over.text) {
+    const cmd = runCommand(q.value.trim());
+    if (cmd && cmd.done) { if (!cmd.keep) { q.value = ''; autosize(q); } return; }
+    if (cmd && cmd.text) { q.value = cmd.text; readOpts(); }
+    if (settings.get('translate') && !q.dataset.keep && q.value.trim()) await translateBox();
+  }
+  const text = (over.text || q.value).trim();
+  const urls = over.text ? [] : listOf(opts.urls);
   if (!text && !urls.length) return;
 
+  // "only 2025", "newest first", "without pinterest": filter the last results, no new search
+  if (!over.text && chat && !urls.length) {
+    const last = [...chat.turns].reverse().find((x) => x.result && !x.result.error && x.result.mode !== 'note');
+    const r = last ? detectRefine(text) : null;
+    if (r && refineTurn(text, r, last)) return;
+  }
+
   const base = {
-    mode: opts.mode, count: opts.count, maxPages: opts.maxPages, sources: opts.sources, length: opts.length, since: opts.since, lang: opts.lang,
+    mode: over.mode || opts.mode, count: opts.count, maxPages: opts.maxPages, sources: opts.sources, length: opts.length, since: opts.since, lang: opts.lang,
     linkType: opts.linkType === 'auto' ? undefined : opts.linkType, sameSite: opts.sameSite,
     sites: listOf(opts.sites), blockSites: listOf(opts.blockSites), mustWords: listOf(opts.mustWords), excludeWords: listOf(opts.excludeWords), urls,
     names: opts.names || [], exact: !!opts.exact,
@@ -407,6 +502,7 @@ async function send() {
   if (opts.exact) extra.push('Exact name');
   if (opts.since && opts.since !== 'any') extra.push({ day: 'Today', week: 'This week', month: 'This month', year: 'This year' }[opts.since]);
   applied.unshift(...extra);
+  if (over.tag) applied.unshift(over.tag);
 
   if (!chat) {
     chat = { id: uid(), title: (text || urls[0] || 'New search').slice(0, 70), created: Date.now(), updated: Date.now(), pinned: false, turns: [] };
@@ -414,9 +510,10 @@ async function send() {
     $('.chat').classList.replace('empty', 'has-turns');
   }
   const turn = { id: uid(), text: text || urls.join(', '), mode: body.mode, applied, at: Date.now(), result: null };
+  if (over.baseText) turn.baseText = over.baseText;
   chat.turns.push(turn);
   chat.opts = { ...opts, urls: '' };
-  q.value = ''; delete q.dataset.keep; autosize(q);
+  if (!over.text) { q.value = ''; delete q.dataset.keep; autosize(q); }
   $('#trNote').classList.add('hidden');
   $('#urls').value = ''; $('#urlBox').classList.add('hidden'); $('#urlBtn').classList.remove('on');
   const el = drawTurn(turn, true);
@@ -447,6 +544,32 @@ async function send() {
   if (hooksRef.onChange) hooksRef.onChange(chat.id);
 }
 
+const MODE_NAME = { videos: 'videos', images: 'pictures', news: 'news', links: 'links' };
+/** Filters the last results in place of a new search. Returns true when handled. */
+function refineTurn(text, r, last) {
+  const q = $('#q');
+  const baseText = last.baseText || last.text;
+  const out = applyRefine(last.result, r);
+  if (!out) return false;
+  q.value = ''; delete q.dataset.keep; autosize(q);
+  if (out.needSearch) {
+    send({ text: baseText, mode: out.needSearch, baseText, tag: 'Same search, as ' + (MODE_NAME[out.needSearch] || out.needSearch) });
+    return true;
+  }
+  const turn = { id: uid(), text, mode: last.result.mode, applied: ['From your last results'], at: Date.now(), baseText, refineOf: last.id };
+  if (!out.kept) {
+    const extra = r.op === 'year' ? r.year : r.op === 'word' ? r.word : r.op === 'site' ? 'site:' + r.site : '';
+    turn.result = { mode: 'note', note: `None of your last ${out.total} results fit “${r.label}”.`, research: extra ? baseText + ' ' + extra : '' };
+  } else turn.result = slimResult(out.result);
+  chat.turns.push(turn);
+  chat.updated = Date.now();
+  chats.put(chat);
+  drawTurn(turn, false);
+  scrollDown(true);
+  if (hooksRef.onChange) hooksRef.onChange(chat.id);
+  return true;
+}
+
 function drawTurn(t, loading) {
   const wrap = document.createElement('section');
   wrap.className = 'turn';
@@ -471,7 +594,8 @@ function fillTurn(wrap, t) {
   renderResult(body, t.result, {
     onMakeRule: (url) => hooksRef.onMakeRule && hooksRef.onMakeRule(url),
     onPreview: (url, tab) => hooksRef.onPreview && hooksRef.onPreview(url, tab),
-    question: t.text
+    onResearch: (text) => { if (!running) send({ text, baseText: text }); },
+    question: t.baseText && t.refineOf ? t.baseText + ' · ' + t.text : t.text
   });
   const tag = resultSummary(t.result);
   if (tag && t.result && !t.result.error) body.insertAdjacentHTML('afterbegin', `<div class="bot-title">${esc(tag)}</div>`);

@@ -165,7 +165,9 @@ const VIEW = {
     <div class="card">
       <div class="card-head"><h2>Open a page from the site</h2></div>
       <div class="inline-form"><input class="input" id="inspectUrl" placeholder="https://example.com/product/123"><button class="btn primary" id="inspectBtn">${icon('search')}<span>Look at it</span></button></div>
+      <div class="pick-cta"><button class="btn ghost sm" id="pickBtn">${icon('pointer')}<span>Pick parts on the page</span></button><small class="muted">See the page as plain parts and tap the ones you want, like the name or the price.</small></div>
       <div id="inspectStatus" class="hidden"></div>
+      <div id="pickView" class="hidden"></div>
       <div id="suggestions" class="hidden">
         <p class="muted small">Tap a part to add it.</p><div class="chips" id="suggestFields"></div>
         <div id="suggestListsWrap" class="hidden"><p class="muted small">Repeating lists (for many items on one page):</p><div class="chips" id="suggestLists"></div></div>
@@ -410,6 +412,79 @@ async function inspect(withTest) {
     $$('#suggestLists .chip').forEach((b) => (b.onclick = () => { $('#ruleList').value = d.lists[b.dataset.i].selector; b.classList.add('on'); }));
   } catch (err) { status(st, icon('alert') + '<span>' + esc(err.message) + '</span>', 'err'); }
 }
+// ---------- point and pick ----------
+const PICK_NAME = { h1: 'title', h2: 'heading', h3: 'heading', img: 'image', time: 'date', a: 'link', cite: 'author', small: 'note' };
+function pickName(b) {
+  if (b.price) return 'price';
+  if (/\b(\d(\.\d)?\s*(out of|\/)\s*5|stars?)\b/i.test(b.text)) return 'rating';
+  if (/^(by\s|লেখক)/i.test(b.text)) return 'author';
+  return PICK_NAME[b.tag] || 'text';
+}
+async function pickOnPage() {
+  const url = $('#inspectUrl').value.trim();
+  const st = $('#inspectStatus');
+  if (!/^https?:\/\//i.test(url)) { toast('Paste a full page link from the site first.', 'err'); $('#inspectUrl').focus(); return; }
+  status(st, '<span class="spinner"></span><span>Opening the page…</span>');
+  try {
+    const d = await api('/api/inspect', { url, blocks: true });
+    if (d.error) { status(st, icon('alert') + '<span>' + esc(d.error) + '</span>', 'err'); return; }
+    st.className = 'hidden';
+    if (!$('#ruleDomain').value) $('#ruleDomain').value = hostOf(d.url);
+    drawPick(d.blocks || [], d.url);
+  } catch (err) { status(st, icon('alert') + '<span>' + esc(err.message) + '</span>', 'err'); }
+}
+function drawPick(blocks, url) {
+  const v = $('#pickView');
+  v.classList.remove('hidden');
+  if (!blocks.length) { v.innerHTML = `<div class="notice">${icon('info')}<span>This page shows no readable parts here. It may build itself with scripts. Try “Look at it” or type a CSS selector.</span></div>`; return; }
+  v.innerHTML = `<div class="pick-head"><b>${icon('pointer')}Tap a part of the page</b><span class="muted small">${esc(hostOf(url))} · ${blocks.length} parts</span><button class="icon-btn sm" id="pickClose" aria-label="Close">${icon('x')}</button></div>
+    <div class="pick-page" id="pickPage">${blocks.map((b) => {
+      const cls = ['pb', 'pb-' + b.tag, b.price ? 'pb-price' : '', b.list ? 'pb-list' : ''].join(' ');
+      const inner = b.img ? `<img src="${esc(safeHrefLocal(b.img))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(document.createTextNode('Picture'))"><span>${esc(b.text)}</span>` : esc(b.text);
+      return `<button type="button" class="${cls}" data-pi="${b.i}">${inner}${b.count > 1 ? `<small>×${b.list ? b.listCount : b.count}</small>` : ''}</button>`;
+    }).join('')}</div>
+    <div class="pick-bar hidden" id="pickBar"></div>`;
+  $('#pickClose').onclick = () => v.classList.add('hidden');
+  const byI = new Map(blocks.map((b) => [String(b.i), b]));
+  $('#pickPage').onclick = (e) => {
+    const el = e.target.closest('[data-pi]');
+    if (!el) return;
+    const b = byI.get(el.dataset.pi);
+    const same = (x) => (b.list ? x.list === b.list && x.rel === b.rel : x.sel === b.sel);
+    $$('#pickPage .pb').forEach((x) => { const o = byI.get(x.dataset.pi); x.classList.toggle('picked', x === el); x.classList.toggle('also', x !== el && same(o)); });
+    const n = b.list ? b.listCount : b.count;
+    const bar = $('#pickBar');
+    bar.classList.remove('hidden');
+    bar.innerHTML = `<div class="pk-what"><b>${esc(b.text.slice(0, 80))}</b><small>${n > 1 ? (b.list ? `The same part in ${n} items on this page` : `${n} parts like it on this page`) : 'Only this part'}</small></div>
+      <div class="pk-form"><input class="input" id="pkName" value="${esc(pickName(b))}" aria-label="Name for this part">
+        <select class="input" id="pkTake" aria-label="What to take"><option value="">Text</option>${b.href ? '<option value="href">Link</option>' : ''}${b.img ? `<option value="${esc(b.attr || 'src')}" selected>Picture link</option>` : ''}</select>
+        ${n > 1 && !b.list ? '<label class="check"><input type="checkbox" id="pkAll"><span>All of them</span></label>' : ''}
+        <button class="btn primary sm" id="pkAdd">${icon('plus')}<span>Add</span></button></div>`;
+    bar.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    $('#pkAdd').onclick = () => {
+      const name = $('#pkName').value.trim() || pickName(b);
+      if (b.list) {
+        const cur = $('#ruleList').value.trim();
+        if (cur && cur !== b.list) { toast('This part sits in another list than your rule. Clear “Repeating list” first.', 'err'); return; }
+        $('#ruleList').value = b.list;
+      }
+      const empty = $$('#ruleFields tr').find((tr) => !tr.querySelector('.f-sel').value);
+      const tr = empty || fieldRow();
+      tr.querySelector('.f-name').value = name;
+      tr.querySelector('.f-sel').value = b.list ? b.rel : b.sel;
+      const take = $('#pkTake').value;
+      const sel = tr.querySelector('.f-attr');
+      if (take && ![...sel.options].some((o) => o.value === take)) sel.add(new Option(take, take));
+      sel.value = take;
+      tr.querySelector('.f-all').checked = !!($('#pkAll') && $('#pkAll').checked);
+      el.classList.add('added');
+      toast('Added “' + name + '”. Press Test to check it.');
+      bar.classList.add('hidden');
+    };
+  };
+}
+const safeHrefLocal = (u) => (/^https?:\/\//i.test(u || '') ? u : '');
+
 function renderTest(t) {
   if (!t) return;
   let html = '';
@@ -442,6 +517,7 @@ function wireRules() {
   loadEditor('', null);
   $('#addField').onclick = () => fieldRow();
   $('#inspectBtn').onclick = () => inspect(false);
+  $('#pickBtn').onclick = pickOnPage;
   $('#inspectUrl').onkeydown = (e) => { if (e.key === 'Enter') inspect(false); };
   $('#testRule').onclick = () => inspect(true);
   $('#saveRule').onclick = () => {

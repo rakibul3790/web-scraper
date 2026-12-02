@@ -6,6 +6,7 @@ import { mountTeach } from './teach.js';
 import { mountSettings, prefillSiteRule } from './settings.js';
 import { mountSaved, mountWatch, checkWatches } from './library.js';
 import { openPreview, closePreview } from './preview.js';
+import { mountBulk } from './bulk.js';
 
 const main = $('#main');
 const isMobile = () => matchMedia('(max-width: 860px)').matches;
@@ -20,6 +21,7 @@ function shell() {
       <a href="#/" class="nav-item" id="newChat">${icon('newChat')}<span>New chat</span><kbd>Ctrl K</kbd></a>
       <a href="#/saved" class="nav-item" data-route="saved">${icon('star')}<span>Saved</span></a>
       <a href="#/watch" class="nav-item" data-route="watch">${icon('clock')}<span>Watch</span><b class="count hidden" id="watchCount"></b></a>
+      <a href="#/bulk" class="nav-item" data-route="bulk">${icon('list')}<span>Bulk search</span></a>
       <a href="#/teach" class="nav-item" data-route="teach">${icon('graduation')}<span>Teach</span></a>
       <div class="side-search">${icon('search')}<input id="chatFilter" placeholder="Search chats" aria-label="Search chats"></div>
     </nav>
@@ -207,6 +209,7 @@ function route() {
   else if (h === '#/teach') { mountTeach(main); mark('teach'); setTitle('Teach'); }
   else if (h === '#/saved') { mountSaved(main, hooks); mark('saved'); setTitle('Saved'); }
   else if (h === '#/watch') { mountWatch(main); mark('watch'); setTitle('Watch'); }
+  else if (h === '#/bulk') { mountBulk(main); mark('bulk'); setTitle('Bulk search'); }
   else if ((m = h.match(/^#\/settings(?:\/(\w+))?$/))) { mountSettings(main, m[1] || 'general'); setTitle('Settings'); }
   else { mountChat(main, null, hooks); setTitle(''); }
   drawChats();
