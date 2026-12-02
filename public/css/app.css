@@ -1160,3 +1160,8 @@ table.cmp td { overflow-wrap: anywhere; }
 .look-first p svg.ic { flex: none; width: 16px; height: 16px; margin-top: 2px; }
 .look-first .btn { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 .look-first .btn svg.ic { width: 14px; height: 14px; }
+.look-wrap { margin: 4px 0 6px; }
+.look-wrap.thin { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px 0; background: var(--bg-2); }
+.look-note { display: flex; gap: 8px; margin: 0 0 8px; font-size: .86em; color: var(--text-2); line-height: 1.45; }
+.look-note svg.ic { flex: none; width: 15px; height: 15px; margin-top: 2px; }
+.look-wrap .look-on { margin-bottom: 10px; }

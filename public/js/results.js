@@ -100,6 +100,19 @@ export function resultText(d, question) {
   return lines.join('\n');
 }
 
+/** "Also look on" links that open the same words on big search sites. */
+function lookOnRow(q, thin) {
+  if (!q) return '';
+  const look = [
+    ['Google', 'https://www.google.com/search?q=' + encodeURIComponent(q)],
+    ['Bing', 'https://www.bing.com/search?q=' + encodeURIComponent(q)],
+    ['DuckDuckGo', 'https://duckduckgo.com/?q=' + encodeURIComponent(q)],
+    ['YouTube', 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q)]
+  ];
+  const note = thin ? `<p class="look-note">${icon('info')}<span>Few web pages came back from the free search sources this time. These open the same words on a big search site.</span></p>` : '';
+  return `<div class="look-wrap${thin ? ' thin' : ''}">${note}<div class="look-on">${icon('search')}<span>Also look on</span>${look.map(([n, u]) => `<a class="chip-btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(n)}${icon('external')}</a>`).join('')}</div></div>`;
+}
+
 // ---------- answers ----------
 function answers(d) {
   const ws = words(d.query).concat((d.mustWords || []).map((w) => w.toLowerCase()), words(((d.filter && d.filter.names) || []).join(' ')));
@@ -140,6 +153,9 @@ function answers(d) {
       }).join('')}</div></div>`);
   }
   if (d.web && d.web.length) out.push(webList(d.web, ws, 'Web results', true));
+  // The free sources can be thin for shop prices and fresh pages: one tap opens the same question elsewhere.
+  const thin = !(d.summary && d.summary.length) || (d.web || []).filter((w) => !/wikipedia\.org/.test(hostOf(w.url))).length < 3;
+  out.push(lookOnRow(d.query, thin));
   out.push(actions([['json', 'JSON'], ['passages-csv', 'Matches CSV'], ...(ruleCols.size || factCols.length ? [['details-csv', 'Details CSV']] : []), ...(d.items && d.items.length ? [['items-csv', 'Items CSV']] : [])], d));
   return out.join('');
 }
