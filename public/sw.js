@@ -1,6 +1,6 @@
 // Keeps the app shell on the phone so it opens fast and works offline.
 // Searches always go to the network; they are never cached.
-const CACHE = 'ws-shell-v5';
+const CACHE = 'ws-shell-v6';
 const SHELL = ['/', '/index.html', '/css/app.css', '/js/app.js', '/js/core.js', '/js/icons.js', '/js/chat.js', '/js/names.js', '/js/results.js', '/js/teach.js', '/js/settings.js', '/js/voice.js', '/js/library.js', '/js/preview.js', '/js/xlsx.js', '/js/refine.js', '/js/bulk.js', '/manifest.webmanifest', '/icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {

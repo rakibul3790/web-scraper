@@ -852,7 +852,6 @@ html.sheet-on { overflow: hidden; }
   .sug-go { position: absolute; top: 12px; right: 10px; opacity: .6; }
   .foot-note { font-size: .74em; margin-top: 8px; }
   .chat.empty .foot-note { margin-top: 16px; }
-  .opt-panel { position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)) !important; top: auto !important; max-height: 78dvh; z-index: 70; }
   .composer .menu:not(.cmd-menu) { position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)) !important; top: auto !important; min-width: 0; z-index: 70; }
   .thread { padding: 16px 14px 4px; }
   .turn { margin-bottom: 26px; }
@@ -930,13 +929,13 @@ html[data-theme="dark"] .opt-scrim { background: rgba(0, 0, 0, .6); }
 .opt-hint { font-size: .8em; color: var(--text-3); margin: 0; }
 .osec .seg { align-self: flex-start; max-width: 100%; }
 .osec .seg button { height: 30px; padding: 0 11px; }
-.sw { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-size: .9em; user-select: none; }
-.sw input { position: absolute; opacity: 0; pointer-events: none; }
-.sw-track { width: 36px; height: 21px; border-radius: 99px; background: var(--line-2); position: relative; flex: none; transition: background var(--t); }
-.sw-track i { position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .2s var(--spring); }
-.sw input:checked + .sw-track { background: var(--accent); }
-.sw input:checked + .sw-track i { transform: translateX(15px); }
-.sw input:focus-visible + .sw-track { outline: 2px solid var(--accent); outline-offset: 2px; }
+.osw { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-size: .9em; user-select: none; position: relative; line-height: 1.35; }
+.osw input { position: absolute; opacity: 0; pointer-events: none; }
+.osw-track { width: 36px; height: 21px; border-radius: 99px; background: var(--line-2); position: relative; flex: none; transition: background var(--t); }
+.osw-track i { position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .2s var(--spring); }
+.osw input:checked + .osw-track { background: var(--accent); }
+.osw input:checked + .osw-track i { transform: translateX(15px); }
+.osw input:focus-visible + .osw-track { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tchip { position: relative; cursor: pointer; }
 .tchip input { position: absolute; opacity: 0; pointer-events: none; }
 .tchip span { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line); font-size: .86em; color: var(--text-2); transition: all var(--t); }

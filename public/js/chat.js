@@ -190,7 +190,7 @@ function seg(id, options, value) {
 function osec(ic, title, hint, body, id) {
   return `<section class="osec" ${id ? `id="${id}"` : ''}><div class="osec-head"><span class="osec-ic">${icon(ic)}</span><div><b>${title}</b>${hint ? `<small>${hint}</small>` : ''}</div></div><div class="osec-body">${body}</div></section>`;
 }
-const sw = (id, on, label) => `<label class="sw"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span class="sw-track"><i></i></span><span class="sw-label">${label}</span></label>`;
+const sw = (id, on, label) => `<label class="osw"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span class="osw-track"><i></i></span><span class="osw-label">${label}</span></label>`;
 function optionsPanel() {
   const o = opts;
   return `<div class="opt-panel hidden" id="optPanel" role="dialog" aria-modal="true" aria-labelledby="optTitle">
