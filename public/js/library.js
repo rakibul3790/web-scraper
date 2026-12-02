@@ -50,6 +50,35 @@ export function mountSaved(main, hooks = {}) {
 }
 
 // ---------- Watch ----------
+/** "৳154,999" → 154999 (null when there is no number). */
+export function priceNumber(v) {
+  const m = String(v || '').replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d)).match(/\d[\d,]*(?:\.\d+)?/);
+  if (!m) return null;
+  const n = parseFloat(m[0].replace(/,/g, ''));
+  return Number.isFinite(n) ? n : null;
+}
+const fmtNum = (n) => (Math.round(n * 100) / 100).toLocaleString();
+/** A small line graph of the price over time, with the lowest, highest and the change. */
+function priceGraph(w) {
+  // older watches only kept changes: start from those
+  let pts = (w.points || []).slice();
+  if (!pts.length && (w.history || []).length) pts = [...w.history].reverse().map((h) => ({ at: h.at, n: priceNumber(h.value) })).filter((p) => p.n != null);
+  if (pts.length < 2) return pts.length === 1 ? '<div class="pg-note muted small">The graph starts after the next check.</div>' : '';
+  const W = 260, H = 64, P = 4;
+  const ns = pts.map((p) => p.n), lo = Math.min(...ns), hi = Math.max(...ns);
+  const t0 = pts[0].at, t1 = pts[pts.length - 1].at || t0 + 1;
+  const x = (t) => P + ((t - t0) / Math.max(1, t1 - t0)) * (W - 2 * P);
+  const y = (n) => (hi === lo ? H / 2 : P + (1 - (n - lo) / (hi - lo)) * (H - 2 * P));
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + x(p.at).toFixed(1) + ' ' + y(p.n).toFixed(1)).join(' ');
+  const area = line + ` L${x(t1).toFixed(1)} ${H} L${x(t0).toFixed(1)} ${H} Z`;
+  const first = ns[0], last = ns[ns.length - 1], diff = last - first;
+  const pct = first ? Math.round((diff / first) * 1000) / 10 : 0;
+  const dir = diff < 0 ? 'down' : diff > 0 ? 'up' : 'same';
+  return `<div class="pgraph ${dir}">
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Price over time"><path class="pg-area" d="${area}"/><path class="pg-line" d="${line}"/></svg>
+    <div class="pg-stats"><span>Low <b>${fmtNum(lo)}</b></span><span>High <b>${fmtNum(hi)}</b></span><span class="pg-ch">${dir === 'same' ? 'No change' : (diff < 0 ? '▼ ' : '▲ ') + fmtNum(Math.abs(diff)) + ' (' + Math.abs(pct) + '%)'}</span><span class="muted">${pts.length} checks since ${new Date(t0).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></div>
+  </div>`;
+}
 const WKIND = { price: 'Price', text: 'Whole page', css: 'Part of the page' };
 const STALE = 60 * 60 * 1000; // look again after an hour
 
@@ -62,7 +91,10 @@ async function checkOne(w) {
     const first = !cur.hash;
     const changed = !first && d.hash && d.hash !== cur.hash;
     const history = changed ? [{ at: Date.now(), value: cur.value }, ...(cur.history || [])].slice(0, 20) : cur.history || [];
-    watches.update(w.id, { checked: Date.now(), error: d.note && !d.value ? d.note : '', value: d.value, hash: d.hash || cur.hash, changed: cur.changed || changed, changedAt: changed ? Date.now() : cur.changedAt, history, title: cur.title || '' });
+    // every price read is kept (one per check), so the graph shows how it moved
+    const n = priceNumber(d.value);
+    const points = n != null ? [...(cur.points || []), { at: Date.now(), n }].slice(-90) : cur.points || [];
+    watches.update(w.id, { checked: Date.now(), error: d.note && !d.value ? d.note : '', value: d.value, hash: d.hash || cur.hash, changed: cur.changed || changed, changedAt: changed ? Date.now() : cur.changedAt, history, points, title: cur.title || '' });
     return { w, changed, value: d.value };
   } catch (err) {
     watches.update(w.id, { checked: Date.now(), error: err.message });
@@ -142,6 +174,7 @@ export function mountWatch(main) {
         <div class="watch-main">
           <div class="watch-top"><b>${esc(w.label || hostOf(w.url))}</b><span class="tagline">${esc(WKIND[w.kind])}${w.selector ? ' · ' + esc(w.selector) : ''}</span>${w.changed ? '<span class="badge">Changed</span>' : ''}</div>
           <div class="watch-value">${w.error ? `<span class="danger-text">${esc(w.error)}</span>` : w.value ? esc(w.value) : '<span class="muted">Not read yet</span>'}</div>
+          ${w.kind === 'price' ? priceGraph(w) : ''}
           ${w.changed && (w.history || [])[0] ? `<div class="watch-was">Was: ${esc(w.history[0].value || 'empty')}</div>` : ''}
           <small class="muted">${w.checked ? 'Checked ' + timeAgo(w.checked) : 'Waiting'} · <a href="${esc(safeHref(w.url))}" target="_blank" rel="noopener noreferrer">${esc(hostOf(w.url))}</a></small>
           ${(w.history || []).length ? `<details class="more"><summary>${icon('chevronRight')}History (${w.history.length})</summary><ul class="w-hist">${w.history.map((h) => `<li><small class="muted">${timeAgo(h.at)}</small> ${esc(h.value || 'empty')}</li>`).join('')}</ul></details>` : ''}

@@ -492,6 +492,8 @@ test('names: -words in the box and only-sites work in every mode', async () => {
   assert.strictEqual(only.filter.dropped.site, 2);
 });
 
+require('./round5.test.js')(test, fakeInternet);
+
 (async () => {
   let failed = 0;
   for (const t of tests) {

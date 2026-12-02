@@ -59,6 +59,21 @@ No AI and no paid API. It is plain code: a free web search, a page reader, and k
 - **Sites and date:** *Only these sites* and *Block these sites* work for answers, videos and links. *Date* (today, this week, this month, this year) asks the search engines for recent pages and drops pages dated earlier.
 - **Dropped line:** above each result, one line says how many results were dropped and why.
 
+## Watch online, news, pictures, compare and more
+
+- **Watch online:** type a show and an episode, like `Naruto Shippuden episode 112` or `নারুটো শিপুডেন ১১২ নাম্বার এপিসোড`. It finds pages for that exact episode, checks each page for a video player, marks official sites, leaves out other episodes, and adds videos that name the episode.
+- **Profile card:** searching a person, team, place or thing shows a short card from Wikipedia with a picture and key facts.
+- **Compare:** `Messi vs Ronaldo` or `মেসি বনাম রোনালদো` shows both side by side with a table of facts.
+- **News:** `Bangladesh cricket news` or `আজকের খবর` lists the latest stories in Bangla and English, newest first, with the same story from several papers grouped.
+- **Pictures:** `Sajek Valley photos` shows a picture grid with a download button and the licence for each.
+- **Trust marks:** well-known sites (Wikipedia, big newspapers, official .gov and .edu sites) get a shield, and the same sentence from several sites is shown once with "also on".
+- **Export:** every result can be saved as Excel (every table in one file), CSV, PDF (through the print window) or JSON.
+- **Bulk search:** many searches or links, one per line, run two at a time into one Excel, CSV or PDF file.
+- **Refine in the chat:** after a search type `only 2025`, `newest first`, `only youtube`, `without pinterest`, `top 5` or `শুধু ২০২৫`. It filters the last results without searching again.
+- **Price history:** a watched price draws a small graph with the low, the high and the change.
+- **Pick parts on a page:** in Settings, Site rules, open a page and tap the parts you want (name, price…). Later searches take only those parts from that site.
+- **Options:** the options sheet has sections, a back button, and the phone's back button closes it.
+
 ## How to ask so it finds the right thing
 
 The scraper keeps the sentences that contain **your words**, so write the words the answer itself would contain.
