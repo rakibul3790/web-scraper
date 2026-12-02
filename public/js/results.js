@@ -494,4 +494,7 @@ if (typeof document !== 'undefined') {
   document.addEventListener('click', (e) => {
     if (!e.target.closest || !e.target.closest('.exp-wrap')) document.querySelectorAll('.exp-menu.open').forEach((m) => m.classList.remove('open'));
   });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') document.querySelectorAll('.exp-menu.open').forEach((m) => m.classList.remove('open'));
+  });
 }

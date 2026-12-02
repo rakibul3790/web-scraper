@@ -136,4 +136,18 @@ module.exports = (test, fakeInternet) => {
     assert.deepStrictEqual([rows[0].overall, rows[0].inSeason, rows[0].title, rows[0].date], [112, 24, 'A Place to Return To', '2009-05-28']);
     assert.strictEqual(rows[1].title, "The Serpent's Pupil");
   });
+  test('answers: picture captions and labels are not summary lines', () => {
+    const { rankPassages, summarise, isFragment } = require('../lib/rank');
+    assert.ok(isFragment('From top: Sajek Valley ViewSunrise from Konglak HillKonglak HillView from Helipad'));
+    assert.ok(isFragment('Interactive map of Sajek Valley'));
+    assert.ok(!isFragment('Sajek Valley is a popular tourist spot in Bangladesh.'));
+    const ps = [
+      { text: 'From top: Sajek Valley ViewSunrise from Konglak HillKonglak HillView from Helipad', section: '', pageTitle: 'Sajek Valley - Wikipedia', url: 'u' },
+      { text: 'Interactive map of Sajek Valley', section: '', pageTitle: 'Sajek Valley - Wikipedia', url: 'u' },
+      { text: 'Sajek Valley (Bengali: সাজেক উপত্যকা) is a popular tourist spot in Bangladesh, situated among the hills of the Kasalong range.', section: '', pageTitle: 'Sajek Valley - Wikipedia', url: 'u' }
+    ];
+    const ranked = rankPassages(ps, 'Sajek Valley');
+    assert.ok(ranked[0].text.startsWith('Sajek Valley (Bengali'));
+    assert.ok(summarise(ranked, 'Sajek Valley')[0].text.startsWith('Sajek Valley (Bengali'));
+  });
 };
