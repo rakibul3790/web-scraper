@@ -883,3 +883,33 @@ html.sheet-on { overflow: hidden; }
   .set-row .seg button { flex: 1; justify-content: center; }
   #toasts { bottom: calc(90px + env(safe-area-inset-bottom)); }
 }
+
+/* ---------- name tags, exact name, match badges (round 4) ---------- */
+.name-row { display: none; flex-wrap: wrap; gap: 6px; padding: 2px 2px 6px; }
+.name-row.on { display: flex; animation: fadeIn .18s both; }
+.ntag, .nsug { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 4px 0 9px; border-radius: 99px; font-size: .82em; font-weight: 500; max-width: 100%; }
+.ntag { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-line); }
+.ntag > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ntag svg.ic { width: 14px; height: 14px; flex: none; }
+.ntag button { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: inherit; }
+.ntag button:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.ntag button svg.ic { width: 13px; height: 13px; }
+.nsug { padding: 0 11px 0 8px; border: 1px dashed var(--line-2); color: var(--text-2); transition: border-color var(--t), color var(--t), background var(--t); }
+.nsug:hover { border-color: var(--accent-line); color: var(--accent); background: var(--accent-soft); }
+.nsug svg.ic { width: 13px; height: 13px; }
+.opt-name { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.opt-hint { margin: 0; font-size: .78em; color: var(--text-3); }
+.drop-line { display: flex; gap: 8px; align-items: flex-start; font-size: .86em; color: var(--text-2); margin: 6px 0 8px; }
+.drop-line svg.ic { width: 15px; height: 15px; margin-top: 2px; color: var(--accent); flex: none; }
+.match { display: inline-block; font-size: .92em; font-weight: 600; padding: 0 6px; margin-right: 6px; border-radius: 99px; line-height: 1.6; vertical-align: 1px; }
+.v-row .match { font-size: .72em; margin-right: auto; margin-left: 2px; }
+.match.m-hi { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.match.m-mid { color: var(--text-2); background: var(--bg-3); }
+.match.m-lo { color: var(--danger); background: var(--danger-soft); }
+@media (max-width: 640px) {
+  .ntag, .nsug { height: 32px; }
+}
+@media (max-width: 380px) {
+  .c-left .icon-btn, .mic { width: 34px !important; height: 34px !important; }
+  #modeBtn > span { display: none; }
+}

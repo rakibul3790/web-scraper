@@ -34,8 +34,27 @@ function howItSearched(d) {
   return rows.length ? `<ul>${rows.join('')}</ul>` : '<p class="muted">Read the links you gave.</p>';
 }
 function notices(d) {
-  return (d.warnings || []).map((w) => `<div class="notice">${icon('info')}<span>${esc(w)}</span></div>`).join('');
+  return filterLine(d) + (d.warnings || []).map((w) => `<div class="notice">${icon('info')}<span>${esc(w)}</span></div>`).join('');
 }
+const SINCE_TXT = { day: 'today', week: 'this week', month: 'this month', year: 'this year' };
+/** One line: which name filter ran and how many results it dropped. */
+function filterLine(d) {
+  const f = d.filter;
+  if (!f) return '';
+  const dr = f.dropped || {};
+  const total = (dr.name || 0) + (dr.date || 0) + (dr.excluded || 0) + (dr.site || 0);
+  const names = (f.names || []).map((n) => '“' + n + '”').join(', ');
+  if (!names && !total) return '';
+  const why = [];
+  if (dr.name) why.push(`${dr.name} without ${f.exact ? 'the exact name' : 'the name'}`);
+  if (dr.date) why.push(`${dr.date} older than ${SINCE_TXT[f.since] || 'your date'}`);
+  if (dr.excluded) why.push(`${dr.excluded} with a word you left out`);
+  if (dr.site) why.push(`${dr.site} from sites you blocked or didn't choose`);
+  const head = names ? `Only results about ${names}${f.exact ? ' (exact)' : ''}${f.guessed ? ', taken from your words' : ''}.` : '';
+  const tail = total ? ` ${total} result${total === 1 ? '' : 's'} dropped: ${why.join(', ')}.` : names ? ' Nothing was dropped.' : '';
+  return `<div class="drop-line">${icon(names ? 'target' : 'ban')}<span>${esc((head + tail).trim())}</span></div>`;
+}
+const matchBadge = (m, weak) => (m == null ? '' : `<span class="match ${weak ? 'm-lo' : m >= 75 ? 'm-hi' : m >= 45 ? 'm-mid' : 'm-lo'}" title="How well this fits your words${weak ? ': weak match' : ''}">${m}% match</span>`);
 function actions(list, d) {
   const share = d && d.mode !== 'links' ? `<button class="chip-btn" data-act="save">${icon('star')}<span>${savedAnswer(d) ? 'Saved' : 'Save'}</span></button>
     <button class="chip-btn" data-act="copy">${icon('copy')}<span>Copy</span></button>
@@ -60,7 +79,7 @@ export function resultText(d, question) {
 
 // ---------- answers ----------
 function answers(d) {
-  const ws = words(d.query).concat((d.mustWords || []).map((w) => w.toLowerCase()));
+  const ws = words(d.query).concat((d.mustWords || []).map((w) => w.toLowerCase()), words(((d.filter && d.filter.names) || []).join(' ')));
   const out = [meta(d), notices(d)];
   if (d.summary && d.summary.length) {
     out.push(`<div class="answer"><ol>${d.summary.map((s, i) => `<li style="--i:${i}">${highlight(s.text, ws)} ${ext(s.url, esc(hostOf(s.url)), 'cite')}</li>`).join('')}</ol></div>`);
@@ -90,7 +109,7 @@ function answers(d) {
         const pass = (p.passages || []).slice(0, 2);
         return `<div class="src ${p.status === 'ok' ? '' : 'off'}" style="--i:${i}">
           <div class="src-top"><img class="fav" alt="" loading="lazy" src="https://icons.duckduckgo.com/ip3/${esc(hostOf(url))}.ico" onerror="this.style.visibility='hidden'">${ext(url, esc(p.title || hostOf(url)), 'src-title')}${star(url, p.title || hostOf(url), 'page')}</div>
-          <div class="src-url">${esc(hostOf(url))}${p.note ? ' · ' + esc(p.note) : ''}</div>
+          <div class="src-url">${p.status === 'ok' ? matchBadge(p.match, p.weak) : ''}${esc(hostOf(url))}${p.weak ? ' · Weak match' : ''}${p.note ? ' · ' + esc(p.note) : ''}</div>
           ${pass.map((x) => `<p class="src-pass">${highlight(x.text, ws)}</p>`).join('')}
           ${p.status === 'ok' ? `<button class="link-btn" data-rule="${esc(url)}">${icon('wand')}Make a site rule</button>` : ''}
         </div>`;
@@ -102,7 +121,7 @@ function answers(d) {
 
 // ---------- videos ----------
 function videos(d) {
-  const ws = words(d.topic);
+  const ws = words(d.topic).concat(words(((d.filter && d.filter.names) || []).join(' ')));
   const out = [meta(d), notices(d)];
   if (d.videos.length) {
     out.push(`<div class="vgrid">${d.videos.map((v, i) => {
@@ -114,7 +133,7 @@ function videos(d) {
           <span class="v-play">${icon('play')}</span>
           ${v.duration ? `<span class="v-dur">${fmtDur(v.duration)}</span>` : ''}</a>
         <div class="v-body">
-          <div class="v-row"><span class="v-src ${SRC_CLASS[v.source] || ''}">${esc(v.source)}</span>${star(v.url, v.title || hostOf(v.url), 'video', `data-thumb="${esc(safeHref(v.thumbnail) !== '#' ? v.thumbnail : '')}"`)}</div>
+          <div class="v-row"><span class="v-src ${SRC_CLASS[v.source] || ''}">${esc(v.source)}</span>${matchBadge(v.match)}${star(v.url, v.title || hostOf(v.url), 'video', `data-thumb="${esc(safeHref(v.thumbnail) !== '#' ? v.thumbnail : '')}"`)}</div>
           ${ext(v.url, highlight(v.title || hostOf(v.url), ws), 'v-title')}
           ${metaLine ? `<div class="v-meta">${metaLine}</div>` : ''}${from}
         </div></article>`;
@@ -134,7 +153,7 @@ function links(d, filter = 'all') {
     if (types.length > 1) out.push(`<div class="seg small" role="tablist">${['all', ...types].map((t) => `<button class="${filter === t ? 'on' : ''}" data-lf="${esc(t)}">${t === 'all' ? 'All' : esc(t[0].toUpperCase() + t.slice(1))} <span>${t === 'all' ? d.links.length : d.links.filter((l) => l.type === t).length}</span></button>`).join('')}</div>`);
     out.push(`<ul class="llist">${list.map((l, i) => `<li style="--i:${Math.min(i, 20)}">
       <span class="l-ic t-${esc(l.type)}">${icon(LINK_ICONS[l.type] || 'link')}</span>
-      <div class="l-main">${ext(l.url, highlight(l.text || hostOf(l.url), ws), 'l-title')}<div class="l-url">${esc(l.url)}</div></div>
+      <div class="l-main">${ext(l.url, highlight(l.text || hostOf(l.url), ws), 'l-title')}<div class="l-url">${matchBadge(l.match)}${esc(l.url)}</div></div>
       ${star(l.url, l.text || hostOf(l.url), 'link')}<button class="icon-btn sm" data-copy="${esc(l.url)}" title="Copy link" aria-label="Copy link">${icon('copy')}</button></li>`).join('')}</ul>`);
     out.push(actions([['links-csv', 'CSV'], ['json', 'JSON']]));
   }

@@ -366,6 +366,124 @@ test('page preview, tables and watch values', () => {
   assert.notStrictEqual(changed.hash, watchValue(html, 'https://shop.example/s24', { kind: 'text' }).hash);
 });
 
+// ---------- names (round 4) ----------
+const names = require('../lib/names');
+const { splitMinus, resolveNames } = require('../lib/filters');
+
+function footballInternet() {
+  const ddgItem = (url, title, snip) => `<div class="result results_links web-result"><div class="links_main result__body"><h2 class="result__title"><a class="result__a" href="${url}">${title}</a></h2><a class="result__snippet" href="#">${snip}</a></div></div>`;
+  const ddg = '<html><body><div id="links" class="results">' +
+    ddgItem('https://foot.test/messi', 'Lionel Messi scores twice for Inter Miami', 'Lionel Messi goals news') +
+    ddgItem('https://foot.test/scaloni', 'Lionel Scaloni names Argentina squad', 'Lionel Scaloni coach, Messi news') +
+    ddgItem('https://music.test/richie', 'Lionel Richie world tour news', 'Lionel Richie concert goals') +
+    '</div></body></html>';
+  const page = (title, paras, date) => `<html><head><title>${title}</title>${date ? `<meta property="article:published_time" content="${date}">` : ''}</head><body><article><h1>${title}</h1>${paras.map((p) => `<p>${p}</p>`).join('')}</article></body></html>`;
+  return fakeInternet({
+    'https://html.duckduckgo.com/html/': { body: ddg },
+    'https://www.bing.com/search': { status: 500, body: '' },
+    'https://foot.test/messi': { body: page('Lionel Messi scores twice for Inter Miami', ['Lionel Messi scored two goals on Saturday night as Inter Miami won the match comfortably in front of a full stadium.', 'Messi now has twenty goals this season, more than any other player in the league so far this year.'], '2026-12-01T10:00:00Z') },
+    'https://foot.test/scaloni': { body: page('Lionel Scaloni names Argentina squad', ['Lionel Scaloni announced the Argentina squad for the next two matches with a few surprise new names in it.', 'Messi was rested by the coach, who said the captain needed time to recover after a long season of goals.'], '2026-10-01T10:00:00Z') },
+    'https://music.test/richie': { body: page('Lionel Richie world tour news', ['Lionel Richie announced a new world tour with goals of reaching fans in forty cities over the next year.', 'The singer said the songs and the band are ready, and tickets go on sale next week for every show.']) }
+  });
+}
+
+test('names: spelling slips, accents and Bangla spellings match', () => {
+  assert.strictEqual(names.nameMatch('Messi scored', 'Mesi'), 'exact');
+  assert.strictEqual(names.nameMatch('মেসি গোল করেছেন', 'Messi'), 'exact');
+  assert.strictEqual(names.nameMatch('Kylian Mbappé goal', 'Kylian Mbappe'), 'exact');
+  assert.strictEqual(names.nameMatch('Neymar Jr signs', 'Neimar'), 'exact');
+  assert.strictEqual(names.nameMatch('Shakib Al Hasan bowled', 'সাকিব আল হাসান'), 'exact');
+  assert.strictEqual(names.nameMatch('Messi and Lionel Scaloni', 'Lionel Messi'), 'all');
+  assert.strictEqual(names.nameMatch('Lionel Richie', 'Lionel Messi'), 'some');
+  assert.strictEqual(names.nameMatch('Mesut Ozil', 'Messi'), 'none');
+  assert.strictEqual(names.nameMatch('Ali Khan', 'Ari'), 'none');
+});
+
+test('names: guessed from capital letters, -words split out', () => {
+  assert.deepStrictEqual(names.guessNames('Lionel Messi goals 2024'), ['Lionel Messi']);
+  assert.deepStrictEqual(names.guessNames('Show me Erling Haaland stats'), ['Erling Haaland']);
+  assert.deepStrictEqual(names.guessNames('"Jude Bellingham" news'), ['Jude Bellingham']);
+  assert.deepStrictEqual(splitMinus('messi -barcelona -"copa america" news'), { query: 'messi news', minus: ['barcelona', 'copa america'] });
+  assert.deepStrictEqual(resolveNames({ exact: true }, 'Lionel Messi goals').names, ['Lionel Messi']);
+  assert.deepStrictEqual(resolveNames({ names: ['Messi'] }, 'x').names, ['Messi']);
+});
+
+test('names: without a name filter, other Lionels slip in', async () => {
+  clearRobotsCache();
+  const { fetchImpl } = footballInternet();
+  const d = await runScrape({ query: 'Lionel Messi goals' }, { fetchImpl });
+  const read = d.pages.filter((p) => p.status === 'ok').map((p) => p.url);
+  assert.ok(read.includes('https://music.test/richie'), 'baseline should show the problem');
+});
+
+test('names: a pinned name drops pages about someone else', async () => {
+  clearRobotsCache();
+  const { fetchImpl } = footballInternet();
+  const d = await runScrape({ query: 'Lionel Messi goals', names: ['Lionel Messi'] }, { fetchImpl });
+  const read = d.pages.filter((p) => p.status === 'ok').map((p) => p.url);
+  assert.ok(read.includes('https://foot.test/messi'));
+  assert.ok(!read.includes('https://music.test/richie'), read.join());
+  assert.strictEqual(d.filter.dropped.name, 1);
+  assert.ok(d.summary.every((s) => /messi/i.test(s.text)), JSON.stringify(d.summary));
+  const top = d.pages[0];
+  assert.strictEqual(top.url, 'https://foot.test/messi');
+  assert.ok(top.match >= 80, 'match ' + top.match);
+});
+
+test('names: exact drops pages where the words are apart', async () => {
+  clearRobotsCache();
+  const { fetchImpl, calls } = footballInternet();
+  const d = await runScrape({ query: 'Lionel Messi goals', exact: true }, { fetchImpl });
+  const read = d.pages.filter((p) => p.status === 'ok').map((p) => p.url);
+  assert.deepStrictEqual(read, ['https://foot.test/messi']);
+  assert.strictEqual(d.filter.dropped.name, 2);
+  assert.strictEqual(d.filter.guessed, true);
+  assert.ok(calls.some((u) => u.includes(encodeURIComponent('"Lionel Messi"'))), 'exact name is sent to the search as a phrase');
+});
+
+test('names: leave-out words and the date filter', async () => {
+  clearRobotsCache();
+  const { fetchImpl, calls } = footballInternet();
+  const d = await runScrape({ query: 'Lionel goals', excludeWords: ['Richie'], since: 'week' }, { fetchImpl, now: Date.parse('2026-12-02T12:00:00Z') });
+  const read = d.pages.filter((p) => p.status === 'ok').map((p) => p.url);
+  assert.deepStrictEqual(read, ['https://foot.test/messi']);
+  assert.strictEqual(d.filter.dropped.excluded, 1);
+  assert.strictEqual(d.filter.dropped.date, 1);
+  assert.ok(calls.some((u) => u.includes('df=w')), 'asks the engine for this week');
+});
+
+test('names: videos must name the person in their own title', async () => {
+  const dmBody = JSON.stringify({ list: [
+    { id: 'x1aaaa', title: 'Lionel Messi all goals 2026', 'owner.screenname': 'a', duration: 300, created_time: 1700000000 },
+    { id: 'x2bbbb', title: 'Lionel Richie live concert', 'owner.screenname': 'b', duration: 300, created_time: 1700000000 },
+    { id: 'x3cccc', title: 'Best goals of the week: Messi, Ronaldo', 'owner.screenname': 'c', duration: 300, created_time: 1700000000 },
+    { id: 'x4dddd', title: 'মেসির সেরা গোল', 'owner.screenname': 'd', duration: 300, created_time: 1700000000 }
+  ] });
+  const { fetchImpl } = fakeInternet({ 'https://api.dailymotion.com/videos': { body: dmBody, type: 'application/json' } });
+  const pinned = await video.runVideoSearch({ query: 'Lionel Messi goals video', sources: ['dailymotion'], names: ['Messi'] }, { fetchImpl, engines: [] });
+  const ids = pinned.videos.map((v) => v.id).sort();
+  assert.deepStrictEqual(ids, ['dm:x1aaaa', 'dm:x3cccc', 'dm:x4dddd']);
+  assert.strictEqual(pinned.filter.dropped.name, 1);
+  assert.ok(pinned.videos.every((v) => typeof v.match === 'number'));
+  const exact = await video.runVideoSearch({ query: 'Lionel Messi goals video', sources: ['dailymotion'], exact: true }, { fetchImpl, engines: [] });
+  assert.deepStrictEqual(exact.videos.map((v) => v.id), ['dm:x1aaaa']);
+  const noRon = await video.runVideoSearch({ query: 'Messi goals video', sources: ['dailymotion'], excludeWords: ['Ronaldo'] }, { fetchImpl, engines: [] });
+  assert.ok(!noRon.videos.some((v) => v.id === 'dm:x3cccc'));
+});
+
+test('names: -words in the box and only-sites work in every mode', async () => {
+  const dmBody = JSON.stringify({ list: [
+    { id: 'x1aaaa', title: 'Messi goals', 'owner.screenname': 'a', duration: 300, created_time: 1700000000 },
+    { id: 'x3cccc', title: 'Messi and Ronaldo goals', 'owner.screenname': 'c', duration: 300, created_time: 1700000000 }
+  ] });
+  const { fetchImpl } = fakeInternet({ 'https://api.dailymotion.com/videos': { body: dmBody, type: 'application/json' } });
+  const v = await runAny({ query: 'Messi goals video -Ronaldo', sources: ['dailymotion'] }, { fetchImpl, engines: [] });
+  assert.deepStrictEqual(v.videos.map((x) => x.id), ['dm:x1aaaa']);
+  const only = await runAny({ query: 'Messi goals video', sources: ['dailymotion'], sites: ['youtube.com'] }, { fetchImpl, engines: [] });
+  assert.strictEqual(only.videos.length, 0);
+  assert.strictEqual(only.filter.dropped.site, 2);
+});
+
 (async () => {
   let failed = 0;
   for (const t of tests) {

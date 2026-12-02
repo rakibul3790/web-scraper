@@ -3,6 +3,7 @@ import { $, $$, esc, api, settings, chats, uid, buildRequest, slimResult, listOf
 import { icon } from './icons.js';
 import { renderResult, resultSummary } from './results.js';
 import { listen, isListening, voiceSupported, translate } from './voice.js';
+import { suggestNames, recentNames } from './names.js';
 
 const MODES = {
   auto: { label: 'Auto', icon: 'sparkle', hint: 'Picks answers, videos or links from your words' },
@@ -49,7 +50,7 @@ let hooksRef = {};
 
 function defaults() {
   const s = settings.all();
-  return { mode: s.mode, count: s.count, maxPages: s.maxPages, sources: s.sources.slice(), length: s.length, since: s.since, lang: s.lang, linkType: s.linkType, sameSite: s.sameSite, sites: '', mustWords: '', excludeWords: '', urls: '' };
+  return { mode: s.mode, count: s.count, maxPages: s.maxPages, sources: s.sources.slice(), length: s.length, since: s.since, lang: s.lang, linkType: s.linkType, sameSite: s.sameSite, sites: '', blockSites: '', mustWords: '', excludeWords: '', urls: '', names: [], exact: false };
 }
 
 export function mountChat(main, chatId, hooks = {}) {
@@ -147,6 +148,7 @@ function composerHtml() {
     </div>
     <div class="tr-note hidden" id="trNote"></div>
     <div class="menu cmd-menu" id="cmdMenu" role="listbox" aria-label="Shortcuts"></div>
+    <div class="name-row" id="nameRow" aria-live="polite"></div>
     <textarea id="q" rows="1" placeholder="${esc(PLACEHOLDER[opts.mode])}" aria-label="What do you want to find?"></textarea>
     <div class="c-bar">
       <div class="c-left">
@@ -155,6 +157,7 @@ function composerHtml() {
           <div class="menu" id="modeMenu" role="menu">${Object.entries(MODES).map(([k, m]) => `<button type="button" role="menuitemradio" data-mode="${k}" class="${k === opts.mode ? 'on' : ''}">${icon(m.icon)}<span><b>${m.label}</b><small>${esc(m.hint)}</small></span>${icon('check', 'tick')}</button>`).join('')}</div>
         </div>
         <button type="button" class="icon-btn" id="optBtn" title="Options" aria-label="Options">${icon('sliders')}</button>
+        <button type="button" class="icon-btn ${opts.exact ? 'on' : ''}" id="exactBtn" title="Exact name: keep only results with the full name" aria-pressed="${!!opts.exact}" aria-label="Exact name">${icon('target')}</button>
         <button type="button" class="icon-btn" id="urlBtn" title="Read pages you paste" aria-label="Read pages you paste">${icon('link')}</button>
         <button type="button" class="icon-btn ${settings.get('translate') ? 'on' : ''}" id="trBtn" title="Auto-translate (${settings.get('trDir') === 'bn-en' ? 'বাংলা → English' : 'English → বাংলা'})" aria-pressed="${settings.get('translate')}" aria-label="Auto-translate">${icon('languages')}</button>
       </div>
@@ -174,17 +177,23 @@ function optionsPanel() {
   const o = opts;
   return `<div class="opt-panel hidden" id="optPanel">
     <div class="opt-head"><b>Options for this chat</b><button type="button" class="icon-btn sm" data-close="optPanel" aria-label="Close">${icon('x')}</button></div>
+    <div class="opt-name">
+      <label class="field"><span>Only results about these names</span><input class="input" id="o-names" value="${esc((o.names || []).join(', '))}" placeholder="Lionel Messi, Shakib Al Hasan"></label>
+      <label class="check"><input type="checkbox" id="o-exact" ${o.exact ? 'checked' : ''}><span>Exact name: the words together, in this order</span></label>
+      <p class="opt-hint">Small spelling slips and Bangla spellings still match (Mesi, মেসি → Messi). Type -word in the box to leave a word out.</p>
+    </div>
     <div class="opt-grid">
       ${sel('o-count', 'How many results', [['auto', 'Auto (about 10)'], ['5', '5'], ['8', '8'], ['10', '10'], ['15', '15'], ['20', '20'], ['30', '30']], o.count)}
       ${sel('o-pages', 'Pages to read', [[3, '3'], [4, '4'], [6, '6'], [8, '8'], [10, '10'], [12, '12']], o.maxPages)}
       ${sel('o-length', 'Video length', [['any', 'Any'], ['short', 'Under 4 min'], ['medium', '4 to 20 min'], ['long', 'Over 20 min']], o.length)}
-      ${sel('o-since', 'Uploaded', [['any', 'Any time'], ['day', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year']], o.since)}
+      ${sel('o-since', 'Date', [['any', 'Any time'], ['day', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year']], o.since)}
       ${sel('o-lang', 'Video language', [['any', 'Any'], ['en', 'English'], ['bn', 'Bangla']], o.lang)}
       ${sel('o-linktype', 'Link type', [['auto', 'From my words'], ['all', 'All'], ['pdf', 'PDF'], ['document', 'Documents'], ['image', 'Images'], ['video', 'Videos'], ['audio', 'Audio'], ['download', 'Downloads'], ['page', 'Web pages']], o.linkType)}
     </div>
     <div class="field"><span>Video sources</span><div class="checks">${[['youtube', 'YouTube'], ['dailymotion', 'Dailymotion'], ['commons', 'Wikimedia Commons'], ['web', 'Other websites']].map(([v, t]) => `<label class="check"><input type="checkbox" value="${v}" ${o.sources.includes(v) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></div>
     <div class="opt-grid">
       <label class="field"><span>Only these sites</span><input class="input" id="o-sites" value="${esc(o.sites)}" placeholder="gsmarena.com, daraz.com.bd"></label>
+      <label class="field"><span>Block these sites</span><input class="input" id="o-block" value="${esc(o.blockSites || '')}" placeholder="pinterest.com, quora.com"></label>
       <label class="field"><span>Must include</span><input class="input" id="o-must" value="${esc(o.mustWords)}" placeholder="price, 256GB"></label>
       <label class="field"><span>Leave out</span><input class="input" id="o-exclude" value="${esc(o.excludeWords)}" placeholder="used, rumor"></label>
     </div>
@@ -199,10 +208,42 @@ function readOpts() {
     ...opts,
     count: v('o-count'), maxPages: Number(v('o-pages')), length: v('o-length'), since: v('o-since'), lang: v('o-lang'), linkType: v('o-linktype'),
     sources: $$('#optPanel .checks input').filter((c) => c.checked).map((c) => c.value),
-    sites: v('o-sites'), mustWords: v('o-must'), excludeWords: v('o-exclude'), sameSite: $('#o-same').checked, urls: $('#urls').value
+    sites: v('o-sites'), blockSites: v('o-block'), mustWords: v('o-must'), excludeWords: v('o-exclude'), sameSite: $('#o-same').checked, urls: $('#urls').value,
+    names: listOf(v('o-names')).slice(0, 5), exact: $('#o-exact').checked
   };
-  const changed = ['count', 'length', 'since', 'lang', 'linkType', 'sites', 'mustWords', 'excludeWords'].some((k) => String(opts[k]) !== String(defaults()[k])) || opts.sameSite;
+  const changed = ['count', 'length', 'since', 'lang', 'linkType', 'sites', 'blockSites', 'mustWords', 'excludeWords'].some((k) => String(opts[k]) !== String(defaults()[k])) || opts.sameSite;
   $('#optBtn').classList.toggle('on', changed);
+  const eb = $('#exactBtn');
+  if (eb) { eb.classList.toggle('on', opts.exact); eb.setAttribute('aria-pressed', String(opts.exact)); }
+  drawNameRow();
+}
+
+// ---------- name tags ----------
+function setNames(list) {
+  const f = $('#o-names');
+  if (f) f.value = [...new Set(list)].slice(0, 5).join(', ');
+  readOpts();
+}
+function setExact(on) {
+  const c = $('#o-exact');
+  if (c) c.checked = on;
+  readOpts();
+}
+function drawNameRow() {
+  const row = $('#nameRow');
+  if (!row || !opts) return;
+  const q = $('#q');
+  const pinned = opts.names || [];
+  const sug = suggestNames(q ? q.value : '', pinned);
+  const parts = pinned.map((n) => `<span class="ntag">${icon('user')}<span>${esc(n)}</span><button type="button" data-unpin="${esc(n)}" title="Remove" aria-label="Remove ${esc(n)}">${icon('x')}</button></span>`);
+  if (opts.exact) parts.push(`<span class="ntag exact">${icon('target')}<span>Exact name${pinned.length ? '' : ' from your words'}</span><button type="button" data-exact-off title="Turn off" aria-label="Turn off exact name">${icon('x')}</button></span>`);
+  sug.forEach((n) => parts.push(`<button type="button" class="nsug" data-pin="${esc(n)}" title="Keep only results about ${esc(n)}">${icon('plus')}<span>${esc(n)}</span></button>`));
+  row.innerHTML = parts.join('');
+  row.classList.toggle('on', parts.length > 0);
+  const keepFocus = (e) => e.preventDefault();
+  $$('[data-pin]', row).forEach((b) => { b.onmousedown = keepFocus; b.onclick = () => { recentNames.add(b.dataset.pin); setNames([...pinned, b.dataset.pin]); toast('Only results about ' + b.dataset.pin); }; });
+  $$('[data-unpin]', row).forEach((b) => { b.onmousedown = keepFocus; b.onclick = () => setNames(pinned.filter((x) => x !== b.dataset.unpin)); });
+  $$('[data-exact-off]', row).forEach((b) => { b.onmousedown = keepFocus; b.onclick = () => setExact(false); });
 }
 
 function autosize(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 220) + 'px'; updateSend(); }
@@ -220,7 +261,7 @@ function closePops(except) {
 
 function wireComposer(root) {
   const q = $('#q', root);
-  q.addEventListener('input', () => { autosize(q); $('#trNote').classList.add('hidden'); delete q.dataset.keep; cmdIndex = 0; drawCmdMenu(); });
+  q.addEventListener('input', () => { autosize(q); $('#trNote').classList.add('hidden'); delete q.dataset.keep; cmdIndex = 0; drawCmdMenu(); drawNameRow(); });
   q.addEventListener('blur', () => setTimeout(() => $('#cmdMenu') && $('#cmdMenu').classList.remove('open'), 120));
   q.addEventListener('keydown', (e) => {
     const menuOpen = $('#cmdMenu').classList.contains('open');
@@ -244,6 +285,7 @@ function wireComposer(root) {
   $('#modeBtn').onclick = (e) => { e.stopPropagation(); closePops('modeMenu'); $('#modeMenu').classList.toggle('open'); };
   $$('#modeMenu [data-mode]').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
   $('#optBtn').onclick = (e) => { e.stopPropagation(); const p = $('#optPanel'); const open = p.classList.contains('hidden'); closePops(); p.classList.toggle('hidden', !open); };
+  $('#exactBtn').onclick = () => { setExact(!opts.exact); toast(opts.exact ? 'Exact name on: only results with the full name' : 'Exact name off'); };
   $('#urlBtn').onclick = () => { const b = $('#urlBox'); b.classList.toggle('hidden'); if (!b.classList.contains('hidden')) $('#urls').focus(); $('#urlBtn').classList.toggle('on', !b.classList.contains('hidden')); };
   $$('[data-close]', root).forEach((b) => (b.onclick = () => { $('#' + b.dataset.close).classList.add('hidden'); if (b.dataset.close === 'urlBox') $('#urlBtn').classList.toggle('on', !!$('#urls').value.trim()); }));
   $('#optPanel').addEventListener('change', readOpts);
@@ -268,6 +310,7 @@ function wireComposer(root) {
   $('#composer').addEventListener('submit', (e) => { e.preventDefault(); if (running) { running.abort(); return; } send(); });
   document.addEventListener('click', onDocClick);
   updateSend();
+  drawNameRow();
 }
 wireComposer.rebindOpts = () => {
   $('#optPanel').addEventListener('change', readOpts);
@@ -354,10 +397,16 @@ async function send() {
   const base = {
     mode: opts.mode, count: opts.count, maxPages: opts.maxPages, sources: opts.sources, length: opts.length, since: opts.since, lang: opts.lang,
     linkType: opts.linkType === 'auto' ? undefined : opts.linkType, sameSite: opts.sameSite,
-    sites: listOf(opts.sites), mustWords: listOf(opts.mustWords), excludeWords: listOf(opts.excludeWords), urls,
+    sites: listOf(opts.sites), blockSites: listOf(opts.blockSites), mustWords: listOf(opts.mustWords), excludeWords: listOf(opts.excludeWords), urls,
+    names: opts.names || [], exact: !!opts.exact,
     rules: store.get('siteRules', {})
   };
   const { body, applied } = buildRequest(text, base);
+  const extra = [];
+  (opts.names || []).forEach((n) => { extra.push('Name: ' + n); recentNames.add(n); });
+  if (opts.exact) extra.push('Exact name');
+  if (opts.since && opts.since !== 'any') extra.push({ day: 'Today', week: 'This week', month: 'This month', year: 'This year' }[opts.since]);
+  applied.unshift(...extra);
 
   if (!chat) {
     chat = { id: uid(), title: (text || urls[0] || 'New search').slice(0, 70), created: Date.now(), updated: Date.now(), pinned: false, turns: [] };

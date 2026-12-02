@@ -48,6 +48,17 @@ No AI and no paid API. It is plain code: a free web search, a page reader, and k
 - **Shortcuts:** type `/` in the box. `/video`, `/answers`, `/links`, `/auto` change the mode (`/video sajek valley` searches videos right away). `/table <link>`, `/preview <link>` and `/watch <link>` work on one page. `/saved`, `/teach`, `/settings` open those pages.
 - **Install on a phone:** in Chrome, open the ⋮ menu and tap *Install app* (or Profile → Install app). On iPhone, tap Share, then *Add to Home Screen*.
 
+## Name search (only results about one person)
+
+- **Name tags:** start typing a name and tap a suggestion (`+ Lionel Messi`). Results must then be about that name; tap × on the tag to remove it. You can also type names in Options → *Only results about these names*.
+- **Exact name:** the target button next to Options. With it on, a page or video counts only when the name's words stand together, in order (“Lionel Messi”), not scattered (“Lionel Scaloni … Messi”). With no tag pinned, the name is taken from the capitalised words you typed.
+- **Spelling-tolerant:** small slips, accents and Bangla spellings still match (`Mesi`, `Mbappe`, `মেসি` → Messi).
+- **Leave words out:** type `-word` in the box (`messi goals -ronaldo`), or use Options → *Leave out*.
+- **Match score:** each source, video and link shows how well it fits (e.g. *92% match*); weak matches go to the bottom.
+- **Videos:** a video is kept only when its own title or description names the person.
+- **Sites and date:** *Only these sites* and *Block these sites* work for answers, videos and links. *Date* (today, this week, this month, this year) asks the search engines for recent pages and drops pages dated earlier.
+- **Dropped line:** above each result, one line says how many results were dropped and why.
+
 ## How to ask so it finds the right thing
 
 The scraper keeps the sentences that contain **your words**, so write the words the answer itself would contain.

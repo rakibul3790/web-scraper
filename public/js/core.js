@@ -178,8 +178,9 @@ export function buildRequest(text, base, preview = false) {
       body.query += ' ' + place.value; applied.push('Place: ' + place.value); used.add(place.id);
     }
     body.preferSites = memory.active('favSite').map((x) => cleanSite(x.value));
-    body.blockSites = memory.active('blockSite').map((x) => cleanSite(x.value));
-    if (body.blockSites.length) applied.push('Hidden sites: ' + body.blockSites.length);
+    const hidden = memory.active('blockSite').map((x) => cleanSite(x.value));
+    body.blockSites = [...new Set([...(base.blockSites || []).map(cleanSite), ...hidden])];
+    if (hidden.length) applied.push('Hidden sites: ' + hidden.length);
     if (used.size && !preview) memory.save(memory.list().map((x) => (used.has(x.id) ? { ...x, used: (x.used || 0) + 1 } : x)));
   }
   return { body, applied };
