@@ -212,7 +212,9 @@ function watchView(d) {
       <small>${[ei.inSeason != null && d.season == null ? 'Episode ' + ei.inSeason + ' of its season' : '', when ? 'First shown ' + when : ''].filter(Boolean).map(esc).join(' · ')}</small>
       ${ei.summary ? `<p>${esc(ei.summary)}</p>` : ''}<span class="pf-src">${icon('bookOpen')}<span>From</span>${ext(ei.url, 'Wikipedia', 'cite')}</span></div></div>`);
   }
-  const lookQ = d.episode != null ? `${d.show}${d.season != null ? ' season ' + d.season : ''} episode ${d.episode}` : d.show + (d.kind === 'movie' ? ' full movie' : '');
+  const showQ = d.showLatin || d.show;
+  const lookQ = d.episode != null ? `${showQ}${d.season != null ? ' season ' + d.season : ''} episode ${d.episode}` : showQ + (d.kind === 'movie' ? ' full movie' : '');
+  const found = (d.watch || []).some((w) => w.episodeFound);
   const look = [
     ['Google', 'https://www.google.com/search?q=' + encodeURIComponent(lookQ + ' watch online')],
     ['Google Videos', 'https://www.google.com/search?tbm=vid&q=' + encodeURIComponent(lookQ)],
@@ -220,6 +222,12 @@ function watchView(d) {
     ['Dailymotion', 'https://www.dailymotion.com/search/' + encodeURIComponent(lookQ) + '/videos'],
     ['Internet Archive', 'https://archive.org/search?query=' + encodeURIComponent(lookQ)]
   ];
+  // When no page here names the episode, the search engines a person uses come first, with the episode's own title.
+  if (d.episode != null && !found) {
+    const q2 = lookQ + (ei && ei.title ? ` "${ei.title}"` : '') + ' watch online';
+    out.push(`<div class="look-first"><p>${icon('info')}<span>The free search sources this app can use didn't list a page for this exact episode. Google usually does: open it with the episode's own title.</span></p>
+      <a class="btn primary" href="${esc('https://www.google.com/search?q=' + encodeURIComponent(q2))}" target="_blank" rel="noopener noreferrer">${icon('search')}Search Google for episode ${esc(d.episode)}${icon('external')}</a></div>`);
+  }
   out.push(`<div class="look-on">${icon('search')}<span>Also look on</span>${look.map(([n, u]) => `<a class="chip-btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(n)}${icon('external')}</a>`).join('')}</div>`);
   if (d.watch.length) {
     out.push(`<div class="watch-grid">${d.watch.map((w, i) => {

@@ -1155,3 +1155,8 @@ table.cmp td { overflow-wrap: anywhere; }
 .look-on { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px; font-size: .84em; color: var(--text-3); }
 .look-on > svg.ic { width: 14px; height: 14px; }
 .look-on .chip-btn svg.ic { width: 12px; height: 12px; opacity: .6; }
+.look-first { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 0 0 12px; background: var(--bg-2); }
+.look-first p { display: flex; gap: 8px; margin: 0 0 10px; font-size: .88em; color: var(--text-2); line-height: 1.45; }
+.look-first p svg.ic { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.look-first .btn { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.look-first .btn svg.ic { width: 14px; height: 14px; }
