@@ -246,7 +246,7 @@ function drawNameRow() {
   $$('[data-exact-off]', row).forEach((b) => { b.onmousedown = keepFocus; b.onclick = () => setExact(false); });
 }
 
-function autosize(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 220) + 'px'; updateSend(); }
+function autosize(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 220) + 'px'; updateSend(); if (t.id === 'q') drawNameRow(); }
 function updateSend() {
   const btn = $('#sendBtn');
   if (!btn) return;
@@ -261,7 +261,7 @@ function closePops(except) {
 
 function wireComposer(root) {
   const q = $('#q', root);
-  q.addEventListener('input', () => { autosize(q); $('#trNote').classList.add('hidden'); delete q.dataset.keep; cmdIndex = 0; drawCmdMenu(); drawNameRow(); });
+  q.addEventListener('input', () => { autosize(q); $('#trNote').classList.add('hidden'); delete q.dataset.keep; cmdIndex = 0; drawCmdMenu(); });
   q.addEventListener('blur', () => setTimeout(() => $('#cmdMenu') && $('#cmdMenu').classList.remove('open'), 120));
   q.addEventListener('keydown', (e) => {
     const menuOpen = $('#cmdMenu').classList.contains('open');
