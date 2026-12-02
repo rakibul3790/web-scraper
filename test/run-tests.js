@@ -430,6 +430,14 @@ test('names: a pinned name drops pages about someone else', async () => {
   assert.ok(top.match >= 80, 'match ' + top.match);
 });
 
+test('names: a misspelt word is searched and ranked as the pinned name', async () => {
+  clearRobotsCache();
+  const { fetchImpl, calls } = footballInternet();
+  const d = await runScrape({ query: 'mesi goals', names: ['Lionel Messi'] }, { fetchImpl });
+  assert.ok(calls.some((u) => u.includes('q=' + encodeURIComponent('Lionel Messi goals'))), 'search text uses the pinned name');
+  assert.ok(d.summary.length >= 1 && d.summary.every((s) => /messi/i.test(s.text)));
+});
+
 test('names: exact drops pages where the words are apart', async () => {
   clearRobotsCache();
   const { fetchImpl, calls } = footballInternet();
