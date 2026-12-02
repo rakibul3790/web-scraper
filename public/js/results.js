@@ -219,7 +219,8 @@ const KIND_TXT = { official: 'Official', player: 'Has a player', video: 'Video s
 function watchView(d) {
   const ws = words(d.show).concat(d.episode != null ? [String(d.episode)] : []);
   const out = [meta(d), notices(d)];
-  const head = d.episode != null ? `${d.show}${d.season != null ? ' · Season ' + d.season : ''} · Episode ${d.episode}` : d.show + (d.kind === 'movie' ? ' · Film' : '');
+  const showName = d.showLatin || d.show;
+  const head = d.episode != null ? `${showName}${d.season != null ? ' · Season ' + d.season : ''} · Episode ${d.episode}` : showName + (d.kind === 'movie' ? ' · Film' : '');
   out.push(`<div class="w-head">${icon('tv')}<b>${esc(head)}</b>${d.dropped ? `<span class="muted small">${d.dropped} page${d.dropped === 1 ? '' : 's'} for other episodes left out</span>` : ''}</div>`);
   const ei = d.episodeInfo;
   if (ei) {
