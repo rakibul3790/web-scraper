@@ -205,6 +205,22 @@ function watchView(d) {
   const out = [meta(d), notices(d)];
   const head = d.episode != null ? `${d.show}${d.season != null ? ' · Season ' + d.season : ''} · Episode ${d.episode}` : d.show + (d.kind === 'movie' ? ' · Film' : '');
   out.push(`<div class="w-head">${icon('tv')}<b>${esc(head)}</b>${d.dropped ? `<span class="muted small">${d.dropped} page${d.dropped === 1 ? '' : 's'} for other episodes left out</span>` : ''}</div>`);
+  const ei = d.episodeInfo;
+  if (ei) {
+    const when = ei.date && !Number.isNaN(Date.parse(ei.date)) ? new Date(ei.date).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : ei.date;
+    out.push(`<div class="ep-card"><div class="ep-num">${esc(d.episode)}</div><div class="ep-main"><b>“${esc(ei.title)}”</b>
+      <small>${[ei.inSeason != null && d.season == null ? 'Episode ' + ei.inSeason + ' of its season' : '', when ? 'First shown ' + when : ''].filter(Boolean).map(esc).join(' · ')}</small>
+      ${ei.summary ? `<p>${esc(ei.summary)}</p>` : ''}<span class="pf-src">${icon('bookOpen')}<span>From</span>${ext(ei.url, 'Wikipedia', 'cite')}</span></div></div>`);
+  }
+  const lookQ = d.episode != null ? `${d.show}${d.season != null ? ' season ' + d.season : ''} episode ${d.episode}` : d.show + (d.kind === 'movie' ? ' full movie' : '');
+  const look = [
+    ['Google', 'https://www.google.com/search?q=' + encodeURIComponent(lookQ + ' watch online')],
+    ['Google Videos', 'https://www.google.com/search?tbm=vid&q=' + encodeURIComponent(lookQ)],
+    ['YouTube', 'https://www.youtube.com/results?search_query=' + encodeURIComponent(lookQ)],
+    ['Dailymotion', 'https://www.dailymotion.com/search/' + encodeURIComponent(lookQ) + '/videos'],
+    ['Internet Archive', 'https://archive.org/search?query=' + encodeURIComponent(lookQ)]
+  ];
+  out.push(`<div class="look-on">${icon('search')}<span>Also look on</span>${look.map(([n, u]) => `<a class="chip-btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(n)}${icon('external')}</a>`).join('')}</div>`);
   if (d.watch.length) {
     out.push(`<div class="watch-grid">${d.watch.map((w, i) => {
       const img = safeHref(w.image) !== '#' ? `<img src="${esc(w.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
