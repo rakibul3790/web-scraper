@@ -129,4 +129,11 @@ module.exports = (test, fakeInternet) => {
     assert.strictEqual(applyRefine(d, detectRefine('longest')).result.videos[0].title, 'Goals 2023');
     assert.deepStrictEqual(applyRefine({ mode: 'answers', summary: [] }, detectRefine('only videos')), { needSearch: 'videos' });
   });
+  test('episode titles: read from the page source (wikitext)', () => {
+    const { episodeRowsWikitext } = require('../lib/epinfo');
+    const rows = episodeRowsWikitext("{{#invoke:Episode list|sublist\n| 1 = Naruto: Shippuden season 5\n| EpisodeNumber = 112\n| EpisodeNumber2 = 24\n| Title = A Place to Return To<ref>x</ref>\n| OriginalAirDate = {{Start date|2009|5|28}}\n}}\n{{Japanese episode list\n| EpisodeNumber = 113\n| EnglishTitle = [[Orochimaru|The Serpent's]] Pupil\n}}");
+    assert.strictEqual(rows.length, 2);
+    assert.deepStrictEqual([rows[0].overall, rows[0].inSeason, rows[0].title, rows[0].date], [112, 24, 'A Place to Return To', '2009-05-28']);
+    assert.strictEqual(rows[1].title, "The Serpent's Pupil");
+  });
 };
