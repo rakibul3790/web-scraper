@@ -120,7 +120,7 @@ function answers(d) {
   if (d.profile) out.push(profileCard(d.profile));
   if (d.summary && d.summary.length) {
     out.push(`<div class="answer"><ol>${d.summary.map((s, i) => `<li style="--i:${i}">${highlight(s.text, ws)} ${ext(s.url, esc(hostOf(s.url)), 'cite')}${s.trust ? icon('shield', 'tmark') : ''}${alsoOn(s.alsoOn)}</li>`).join('')}</ol></div>`);
-  } else if (!(d.pages || []).some((p) => (p.passages || []).length)) {
+  } else if ((d.pages || []).length && !(d.pages || []).some((p) => (p.passages || []).length)) {
     out.push('<p class="muted">No matching sentences found. Try other words, or name a site in Options.</p>');
   }
   const ok = (d.pages || []).filter((p) => p.status === 'ok');
